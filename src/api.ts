@@ -129,10 +129,10 @@ export function generateVietQrUrl(
   accountNo = '0987654321',
   amount = 0,
   orderNumber = '',
-  accountName = 'NGUYEN VAN TAN'
+  accountName = 'VTD STUDIO'
 ): string {
   const cleanBank = bankId.split(' ')[0] || 'MB';
-  const memo = orderNumber ? `${orderNumber}` : 'THANH TOAN VANTANTHEDEV';
+  const memo = orderNumber ? `${orderNumber}` : 'THANH TOAN VTD STUDIO';
   return `https://img.vietqr.io/image/${cleanBank}-${accountNo}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(
     memo
   )}&accountName=${encodeURIComponent(accountName)}`;

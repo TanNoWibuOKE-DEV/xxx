@@ -317,7 +317,7 @@ const fail = (res: Response, status: number, code: string, message: string) =>
 // PUBLIC & SETTINGS APIS
 // ==========================================
 
-app.get('/api/health', (_req, res) => pass(res, { status: 'ok', brand: 'VanTanTheDEV', time: new Date().toISOString() }));
+app.get('/api/health', (_req, res) => pass(res, { status: 'ok', brand: 'VanTanTheDEV Studio', time: new Date().toISOString() }));
 
 app.get('/api/settings', (_req, res) => {
   const rows = db.prepare('SELECT key, value FROM settings').all() as any[];
@@ -397,7 +397,7 @@ app.post('/api/contact', rateLimit(5, 15 * 60_000), (req, res) => {
   return res.status(201).json({
     success: true,
     data: { id },
-    message: 'Đã nhận yêu cầu dự án. Đội ngũ chuyên viên kỹ thuật VanTanTheDEV sẽ phản hồi qua email hoặc số điện thoại của bạn.'
+    message: 'Đã nhận yêu cầu dự án. Đội ngũ chuyên viên kỹ thuật VTD Studio sẽ phản hồi qua email hoặc số điện thoại của bạn.'
   });
 });
 
@@ -560,7 +560,7 @@ app.post('/api/auth/google', rateLimit(20, 15 * 60_000), (req, res) => {
     // 3. If user doesn't exist, create customer
     if (!user) {
       const id = randomUUID();
-      const cleanEmail = email || `google_${googleId}@vantanthedev.local`;
+      const cleanEmail = email || `google_${googleId}@vtdstudio.local`;
       const cleanName = name || 'Khách hàng Google';
       const randomPass = hashPassword(randomBytes(32).toString('hex'));
 
@@ -826,7 +826,7 @@ app.post('/api/orders', auth, rateLimit(8, 60_000), (req, res) => {
       .run(randomUUID(), req.user!.id, 'Yêu cầu dự án đã được tiếp nhận', `Đơn hàng ${number} đã vào danh sách chờ xác nhận phạm vi.`, `/dashboard/orders/${id}`);
 
     db.prepare('INSERT INTO messages (id, order_id, sender_id, body, system) VALUES (?, ?, ?, ?, 1)')
-      .run(randomUUID(), id, req.user!.id, `Yêu cầu dự án ${number} (${p.data.projectName}) đã được gửi thành công. Đội ngũ kỹ thuật VanTanTheDEV sẽ phân tích phạm vi kỹ thuật và phản hồi trước khi bắt đầu.`);
+      .run(randomUUID(), id, req.user!.id, `Yêu cầu dự án ${number} (${p.data.projectName}) đã được gửi thành công. Đội ngũ kỹ thuật VTD Studio sẽ phân tích phạm vi kỹ thuật và phản hồi trước khi bắt đầu.`);
 
     audit(req.user!.id, 'order.create', 'order', id, req.ip);
   });
@@ -1370,7 +1370,7 @@ app.post('/api/payments/vietqr/webhook', (req, res) => {
 // WEB ANALYTICS & TELEMETRY APIS
 // ==========================================
 
-const ANALYTICS_SALT = process.env.ANALYTICS_SALT || 'vantanthedev-analytics-privacy-salt';
+const ANALYTICS_SALT = process.env.ANALYTICS_SALT || 'vtdstudio-analytics-privacy-salt';
 
 function parseUserAgent(uaRaw: string | undefined) {
   const ua = uaRaw || '';
@@ -1400,7 +1400,7 @@ function parseUserAgent(uaRaw: string | undefined) {
 
 function sanitizeAnalyticsPath(raw: string): string {
   try {
-    const u = new URL(raw, 'https://vantanthedev.local');
+    const u = new URL(raw, 'https://vtdstudio.local');
     for (const k of ['token', 'reset', 'password', 'code', 'credential', 'secret']) {
       u.searchParams.delete(k);
     }
@@ -1759,7 +1759,7 @@ app.get('/api/admin/analytics/export', auth, admin, (req, res) => {
   );
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="vantanthedev-analytics-${range}.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="vtdstudio-analytics-${range}.csv"`);
   res.send('\uFEFF' + [header, ...lines].join('\n'));
 });
 
@@ -1789,7 +1789,7 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 if (!process.env.VERCEL) {
-  app.listen(port, '0.0.0.0', () => console.log(`VanTanTheDEV API listening on http://0.0.0.0:${port}`));
+  app.listen(port, '0.0.0.0', () => console.log(`VanTanTheDEV Studio API listening on http://0.0.0.0:${port}`));
 }
 
 export default app;

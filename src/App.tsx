@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, BarChart3, Bell, Check, ChevronDown, Clock3, Code2,
+  ArrowRight, ArrowUpRight, BarChart3, Bell, Check, ChevronDown, Clock3, Code2,
   CreditCard, FileText, Heart, LayoutDashboard, LockKeyhole, Menu, MessageCircle,
-  Search, Send, ShieldCheck, Sparkles, Star, X, Copy, Download, ExternalLink,
+  Search, Send, ShieldCheck, Star, X, Copy, Download, ExternalLink,
   Printer, QrCode, Tag, Upload, UserCheck, UserX, CheckCircle2, AlertCircle,
-  Building, Phone, Mail, HelpCircle, Layers, Compass, Users
+  Building, Phone, Mail, HelpCircle, Layers, Compass
 } from 'lucide-react';
 import { api, ApiError, date, dateTime, isApiUnavailableError, money, statusLabel, paymentMethodLabel, generateVietQrUrl, setAuthToken, getAuthToken } from './api';
 import { defaultSettingsMap, fallbackServices, getFallbackServiceBySlug } from '../shared/catalog';
@@ -149,7 +149,19 @@ function AnalyticsTracker() {
   return null;
 }
 
+const FOOTER_ROUTES = new Set([
+  '/',
+  '/services',
+  '/custom-project',
+  '/portfolio',
+  '/technologies',
+  '/about',
+  '/faq',
+  '/contact'
+]);
+
 function App() {
+  const { pathname } = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<Record<string, string>>(defaultSettingsMap);
@@ -237,7 +249,7 @@ function App() {
           <Route path="/service-policy" element={<Legal title="Chính sách bàn giao & Bảo hành kỹ thuật" />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
-        <Footer />
+        {FOOTER_ROUTES.has(pathname) && <Footer />}
         <CommandPalette />
         {vietQrData && (
           <VietQrModal
@@ -249,7 +261,7 @@ function App() {
         {invoiceData && <InvoiceModal order={invoiceData} onClose={() => setInvoiceData(null)} />}
         {notice && (
           <div className="toast" role="status">
-            <CheckCircle2 size={16} style={{ color: '#5bd7de', flex: 'none' }} />
+            <CheckCircle2 size={16} strokeWidth={1.5} style={{ color: 'var(--positive)', flex: 'none' }} />
             <span>{notice}</span>
           </div>
         )}
@@ -259,12 +271,12 @@ function App() {
 }
 
 function AnnouncementBar({ text }: { text?: string }) {
-  if (!text) return null;
+  if (!text || text.startsWith('Nhận 02 dự án')) return null;
   return (
     <div className="announcement-bar">
       <span>{text}</span>
       <Link to="/custom-project">
-        Nhận báo giá ngay <ArrowUpRight size={13} />
+        Nhận báo giá <ArrowUpRight size={16} strokeWidth={1.5} />
       </Link>
     </div>
   );
@@ -277,18 +289,26 @@ function Header({ ready }: { ready: boolean }) {
 
   useEffect(() => setOpen(false), [location.pathname]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <header className="site-header">
       <div className="nav-wrap">
         <Link to="/" className="brand">
           <span className="brand-mark">
-            <Code2 size={17} />
+            <Code2 size={16} strokeWidth={1.5} />
           </span>
           <span>
-            VanTanThe<span className="brand-accent">DEV</span>
+            VanTanThe<span className="brand-accent">DEV Studio</span>
           </span>
         </Link>
-        <nav className={`main-nav ${open ? 'is-open' : ''}`}>
+        <nav className={`main-nav ${open ? 'is-open' : ''}`} aria-label="Điều hướng chính">
           <NavLink to="/services">Dịch vụ</NavLink>
           <NavLink to="/custom-project">Dự án riêng</NavLink>
           <NavLink to="/portfolio">Sản phẩm</NavLink>
@@ -296,6 +316,23 @@ function Header({ ready }: { ready: boolean }) {
           <NavLink to="/about">Về đội ngũ</NavLink>
           <NavLink to="/faq">Hỏi đáp</NavLink>
           <NavLink to="/contact">Liên hệ</NavLink>
+          <div className="mobile-nav-actions">
+            {ready && user ? (
+              <Link
+                to={user.role === 'admin' ? '/admin' : '/dashboard'}
+                className="button button-quiet button-full"
+              >
+                {user.role === 'admin' ? 'Trang quản trị Admin' : 'Không gian khách hàng'} <ArrowUpRight size={15} />
+              </Link>
+            ) : (
+              <Link to="/login" className="button button-quiet button-full">
+                Đăng nhập / Đăng ký
+              </Link>
+            )}
+            <Link to="/custom-project" className="button button-bright button-full">
+              Bắt đầu dự án <ArrowUpRight size={15} />
+            </Link>
+          </div>
         </nav>
         <div className="nav-actions">
           <button
@@ -303,7 +340,7 @@ function Header({ ready }: { ready: boolean }) {
             onClick={() => window.dispatchEvent(new Event('open-command'))}
             aria-label="Tìm kiếm nhanh"
           >
-            <Search size={15} />
+            <Search size={16} strokeWidth={1.5} />
             <span>Tìm kiếm</span>
             <kbd>⌘ K</kbd>
           </button>
@@ -316,19 +353,16 @@ function Header({ ready }: { ready: boolean }) {
                 <img
                   src={user.avatar_url}
                   alt={user.name}
-                  style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }}
+                  style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <span className="account-initial" style={{ width: 22, height: 22, fontSize: 10 }}>
+                <span className="account-initial" style={{ width: 24, height: 24, fontSize: 11 }}>
                   {user.name.slice(0, 1).toUpperCase()}
                 </span>
               )}
-              <span>{user.name.split(' ').slice(-1)[0]}</span>
-              {user.role === 'admin' && (
-                <span className="badge-tag badge-active" style={{ fontSize: 8 }}>ADMIN</span>
-              )}
-              <ArrowUpRight size={13} />
+              <span>{user.name.split('(')[0].trim().split(' ').slice(-1)[0]}</span>
+              <ArrowUpRight size={16} strokeWidth={1.5} />
             </Link>
           ) : (
             <Link to="/login" className="nav-login">
@@ -336,7 +370,7 @@ function Header({ ready }: { ready: boolean }) {
             </Link>
           )}
           <Link to="/custom-project" className="button button-small button-bright">
-            Bắt đầu dự án <ArrowUpRight size={15} />
+            Bắt đầu dự án <ArrowUpRight size={16} strokeWidth={1.5} />
           </Link>
         </div>
         <button
@@ -359,24 +393,29 @@ function Footer() {
         <div>
           <Link to="/" className="brand">
             <span className="brand-mark">
-              <Code2 size={17} />
+              <Code2 size={16} strokeWidth={1.5} />
             </span>
             <span>
-              VanTanThe<span className="brand-accent">DEV</span>
+              VanTanThe<span className="brand-accent">DEV Studio</span>
             </span>
           </Link>
           <p>
-            Giải pháp phần mềm hiện đại cho cá nhân, startup và doanh nghiệp.
-            <br />
-            Phát triển bởi Đội ngũ Kỹ sư VanTanTheDEV · Giám sát bởi Nguyễn Văn Tấn (CEO & Giám đốc Vận hành).
+            Thiết kế và lập trình phần mềm theo bài toán vận hành của doanh nghiệp,
+            bàn giao toàn bộ mã nguồn qua Git.
           </p>
-          <div style={{ marginTop: 12, display: 'flex', gap: 14, fontSize: 11, color: '#94a3b8' }}>
-            <span><Mail size={13} style={{ verticalAlign: -2 }} /> {settings.contact_email || 'contact@vantanthedev.com'}</span>
-            <span><Phone size={13} style={{ verticalAlign: -2 }} /> {settings.contact_phone || '+84 901 234 567'}</span>
+          <div className="footer-contact-row">
+            <span className="footer-contact-item">
+              <Mail size={16} strokeWidth={1.5} />
+              <span>{settings.contact_email || 'contact@vtdstudio.vn'}</span>
+            </span>
+            <span className="footer-contact-item">
+              <Phone size={16} strokeWidth={1.5} />
+              <span>{settings.contact_phone || '+84 901 234 567'}</span>
+            </span>
           </div>
         </div>
         <div>
-          <span className="footer-label">Dịch Vụ Nổi Bật</span>
+          <span className="footer-label">Dịch vụ nổi bật</span>
           <Link to="/services/website-doanh-nghiep">Website Doanh Nghiệp</Link>
           <Link to="/services/website-thuong-mai-dien-tu">E-commerce VietQR</Link>
           <Link to="/services/san-pham-saas">Phát Triển SaaS MVP</Link>
@@ -384,7 +423,7 @@ function Footer() {
           <Link to="/services/ung-dung-di-dong">Ứng Dụng Di Động</Link>
         </div>
         <div>
-          <span className="footer-label">Điều Hướng & Hỗ Trợ</span>
+          <span className="footer-label">Điều hướng & Hỗ trợ</span>
           <Link to="/custom-project">Ước Tính Dự Án Riêng</Link>
           <Link to="/portfolio">Sản Phẩm & Case Studies</Link>
           <Link to="/technologies">Stack Công Nghệ</Link>
@@ -392,16 +431,16 @@ function Footer() {
           <Link to="/contact">Liên Hệ Đội Ngũ Hỗ Trợ</Link>
         </div>
         <div className="footer-cta">
-          <span className="eyebrow">CÓ MỘT BÀI TOÁN?</span>
+          <span className="eyebrow">Trao đổi dự án</span>
           <Link to="/custom-project">
-            Cùng trao đổi nhé <ArrowUpRight size={16} />
+            Gửi yêu cầu kỹ thuật <ArrowUpRight size={16} strokeWidth={1.5} />
           </Link>
-          <small>Rõ phạm vi · Báo giá minh bạch · Bàn giao mã nguồn</small>
+          <small>Rõ phạm vi · Báo giá theo hạng mục · Bàn giao mã nguồn Git</small>
         </div>
       </div>
       <div className="footer-bottom">
         <span>
-          © {new Date().getFullYear()} VanTanTheDEV Studio · Nguyễn Văn Tấn (CEO & COO). Toàn quyền bảo lưu.
+          © {new Date().getFullYear()} VanTanTheDEV Studio · VTD Studio.
         </span>
         <div>
           <Link to="/terms">Điều khoản</Link>
@@ -409,7 +448,7 @@ function Footer() {
           <Link to="/payment-policy">Thanh toán VietQR</Link>
           <Link to="/refund-policy">Hoàn tiền</Link>
           <span className="availability">
-            <i /> Nhận 02 dự án trong quý này
+            <i /> TP. Hồ Chí Minh · Kỹ sư trực tiếp triển khai
           </span>
         </div>
       </div>
@@ -436,142 +475,102 @@ function Home() {
 
   return (
     <main>
-      <section className="hero">
-        <div className="hero-grid" />
+      <section className="hero" aria-label="Giới thiệu VanTanTheDEV Studio">
+        <div className="hero-backdrop" aria-hidden="true">
+          <div className="hero-glow" />
+          <div className="hero-grid-pattern" />
+          <div className="hero-noise" />
+          <div className="hero-geo-frame" />
+        </div>
+
         <div className="hero-inner">
           <div className="hero-copy">
-            <div className="eyebrow">
-              <span className="availability-dot" /> STUDIO PHÁT TRIỂN PHẦN MỀM · VIỆT NAM
+            <div className="hero-eyebrow">
+              <span className="hero-status-dot" aria-hidden="true" />
+              <span>INDEPENDENT DIGITAL STUDIO · VIETNAM</span>
             </div>
-            <h1>
-              Sản phẩm số<br />
-              được xây <span className="text-gradient">đúng cách.</span>
+
+            <h1 className="hero-title">
+              <span className="hero-line hero-line-1">Biến ý tưởng</span>
+              <span className="hero-line hero-line-2">thành sản phẩm</span>
+              <span className="hero-line hero-line-3">
+                <span className="hero-title-accent">số vượt giới hạn.</span>
+              </span>
             </h1>
+
             <p className="hero-lede">
-              Website, ứng dụng di động và phần mềm tùy chỉnh — được thiết kế và lập trình
-              trực tiếp quanh nhu cầu thực tế của doanh nghiệp bạn.
+              Phát triển website, ứng dụng di động và hệ thống phần mềm tùy chỉnh. Từ ý tưởng ban đầu đến sản phẩm hoàn thiện — tập trung vào hiệu suất, trải nghiệm và giá trị thực tế.
             </p>
+
             <div className="hero-actions">
-              <Link to="/custom-project" className="button button-bright">
-                Bắt đầu dự án <ArrowUpRight size={16} />
+              <Link to="/custom-project" className="button hero-cta-primary">
+                <span>Bắt đầu dự án</span>
+                <ArrowUpRight size={16} strokeWidth={1.75} />
               </Link>
-              <Link to="/services" className="button button-quiet">
-                Khám phá dịch vụ <ArrowRight size={16} />
+              <Link to="/services" className="button hero-cta-secondary">
+                <span>Khám phá dịch vụ</span>
+                <ArrowRight size={16} strokeWidth={1.5} />
               </Link>
             </div>
-            <div className="hero-proof">
-              <div className="proof-line" />
-              <span>Rõ phạm vi</span>
-              <span>100% Mã nguồn của bạn</span>
-              <span>Bảo hành sau bàn giao</span>
-              <span>Thanh toán theo mốc</span>
+
+            <div className="hero-trust-row" aria-label="Cam kết hợp tác">
+              <span>Phạm vi công việc rõ ràng.</span>
+              <span>Bàn giao mã nguồn.</span>
+              <span>Bảo hành 30–60 ngày.</span>
+              <span>Thanh toán theo tiến độ.</span>
             </div>
           </div>
+
           <div className="hero-art">
-            <div className="orbit orbit-one" />
-            <div className="orbit orbit-two" />
-            <div className="terminal-card">
-              <div className="terminal-top">
-                <div className="window-dots">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-                <span>vantanthedev-engine.ts</span>
-                <span className="terminal-live">
-                  <i /> LIVE PIPELINE
-                </span>
-              </div>
-              <div className="terminal-content">
-                <div className="terminal-kicker">ENGINEERING / 2026</div>
-                <div className="terminal-heading">
-                  Nền tảng sản phẩm<br />
-                  <span>vận hành thực tế.</span>
-                </div>
-                <div className="terminal-progress">
-                  <div>
-                    <span>Tiến độ hoàn thiện quy trình</span>
-                    <b>85%</b>
-                  </div>
-                  <div className="progress-track">
-                    <i />
-                  </div>
-                </div>
-                <div className="terminal-checks">
-                  <span>
-                    <b>01</b> Phân tích yêu cầu & Báo giá rõ <Check size={14} />
-                  </span>
-                  <span>
-                    <b>02</b> Kiến trúc phần mềm & Thiết kế UI <Check size={14} />
-                  </span>
-                  <span className="terminal-current">
-                    <b>03</b> Phát triển & Tối ưu hiệu năng <i />
-                  </span>
-                  <span className="terminal-muted">
-                    <b>04</b> Bàn giao source code & Triển khai <i />
-                  </span>
-                </div>
-              </div>
-              <div className="terminal-foot">
-                <span>
-                  <span className="signal-dot" /> Đội ngũ Kỹ sư VanTanTheDEV · Giám sát bởi Nguyễn Văn Tấn (CEO & COO)
-                </span>
-                <span>VN · REMOTE</span>
-              </div>
-            </div>
-            <div className="float-note">
-              <span className="float-spark">✳</span>
-              <div>
-                <b>100% Quyền sở hữu mã nguồn</b>
-                <small>Bàn giao toàn bộ Git & Tài liệu</small>
-              </div>
-              <ArrowUpRight size={15} />
-            </div>
-            <div className="hero-coordinate">
-              10°46' N  106°41' E<br />
-              INDEPENDENT COMMERCIAL SOFTWARE STUDIO
-            </div>
+            <DigitalEngine />
           </div>
         </div>
-        <div className="hero-bottom">
-          <span>01 — COMMERCIAL SOFTWARE DEVELOPMENT · VAN TAN THE DEV</span>
-          <a href="#services">
-            CUỘN ĐỂ KHÁM PHÁ <ArrowDown size={13} />
-          </a>
-          <span>HCMC · VIETNAM</span>
+
+        <div className="hero-editorial-strip" aria-label="Quy trình phát triển tại VTD Studio">
+          <div className="hero-editorial-inner">
+            {['DESIGN', 'DEVELOPMENT', 'INTEGRATION', 'DEPLOYMENT'].map((stage, idx) => (
+              <div className="editorial-stage" key={stage}>
+                {idx > 0 && <span className="editorial-arrow" aria-hidden="true">→</span>}
+                <span className="editorial-stage-label" style={{ animationDelay: `${idx * 1.1}s` }}>
+                  <i className="editorial-stage-pip" />
+                  {stage}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* Trust Strip */}
       <section className="trust-strip">
         <div>
-          <span className="eyebrow">TRIẾT LÝ LÀM VIỆC</span>
+          <span className="eyebrow">Nguyên tắc làm việc</span>
           <p>
-            Bạn không cần qua trung gian agency cồng kềnh để có một sản phẩm chất lượng cao.<br />
-            <b>Làm việc trực tiếp với kỹ sư phần mềm phụ trách toàn bộ dự án.</b>
+            Không qua trung gian nhiều tầng.{' '}
+            <b>Làm việc trực tiếp với kỹ sư phần mềm phụ trách dự án của bạn.</b>
           </p>
         </div>
         <div className="trust-points">
-          <span><Check /> Thống nhất phạm vi & chi phí trước khi làm</span>
-          <span><Check /> Bạn sở hữu toàn quyền mã nguồn bàn giao</span>
-          <span><Check /> Tối ưu tốc độ tải trang Lighthouse 95+</span>
-          <span><Check /> Hỗ trợ bảo hành kỹ thuật 30 - 60 ngày</span>
+          <span><Check size={16} strokeWidth={1.5} /> Thống nhất phạm vi & chi phí trước khi làm</span>
+          <span><Check size={16} strokeWidth={1.5} /> Bàn giao toàn bộ kho mã nguồn Git</span>
+          <span><Check size={16} strokeWidth={1.5} /> Tối ưu Core Web Vitals & SEO kỹ thuật</span>
+          <span><Check size={16} strokeWidth={1.5} /> Bảo hành sửa lỗi kỹ thuật 30 - 60 ngày</span>
         </div>
       </section>
 
       {/* Services Grid */}
       <section className="section services-section" id="services">
         <SectionHead
-          index="01"
-          kicker="DỊCH VỤ PHÁT TRIỂN"
+          index="1"
+          kicker="Dịch vụ phát triển"
           title={
             <>
-              Từ ý tưởng bài toán<br />
-              <span className="muted-heading">đến sản phẩm thương mại.</span>
+              Từ bài toán thực tế<br />
+              <span className="muted-heading">đến sản phẩm thương mại</span>
             </>
           }
           text="Chọn gói dịch vụ có phạm vi rõ ràng, hoặc cùng thiết kế phương án tùy chỉnh theo bài toán của bạn."
-          link="Xem tất cả 08 dịch vụ"
+          link="Xem tất cả 8 dịch vụ"
           to="/services"
         />
         <div className="service-grid">
@@ -584,36 +583,36 @@ function Home() {
       {/* Process Section */}
       <section className="section process-section">
         <SectionHead
-          index="02"
-          kicker="QUY TRÌNH HỢP TÁC"
+          index="2"
+          kicker="Quy trình hợp tác"
           title={
             <>
-              Từng bước sáng rõ.<br />
-              <span className="muted-heading">Không có bất ngờ về sau.</span>
+              Rõ ràng theo từng mốc<br />
+              <span className="muted-heading">không phát sinh bất ngờ</span>
             </>
           }
-          text="Bạn luôn biết việc gì đang diễn ra, bước tiếp theo là gì và khoản đầu tư của mình đi đâu."
+          text="Bạn luôn biết việc gì đang diễn ra, bước tiếp theo là gì và chi phí được phân bổ vào đâu."
         />
         <div className="process-grid">
           <Process
-            n="01"
+            n="1"
             title="Trao đổi bài toán"
-            text="Chia sẻ mục tiêu kinh doanh, đối tượng người dùng và những yêu cầu chức năng cốt lõi bạn muốn giải quyết."
+            text="Chia sẻ mục tiêu kinh doanh, đối tượng người dùng và các yêu cầu chức năng cốt lõi cần giải quyết."
           />
           <Process
-            n="02"
+            n="2"
             title="Chốt phạm vi & Chi phí"
-            text="Nhận đề xuất bằng văn bản: rõ đầu việc, sản phẩm bàn giao, mốc thời gian và chi phí trọn gói minh bạch."
+            text="Nhận đề xuất bằng văn bản: rõ đầu việc, sản phẩm bàn giao, mốc thời gian và chi phí trọn gói."
           />
           <Process
-            n="03"
-            title="Cùng phát triển & Kiểm thử"
-            text="Theo dõi tiến độ trực quan trong Client Space. Phản hồi và điều chỉnh trong phạm vi đã thống nhất."
+            n="3"
+            title="Phát triển & Kiểm thử"
+            text="Theo dõi tiến độ trực tiếp trong Client Space. Phản hồi và nghiệm thu từng hạng mục theo mốc."
           />
           <Process
-            n="04"
+            n="4"
             title="Bàn giao & Đồng hành"
-            text="Bàn giao toàn bộ mã nguồn Git, tài liệu vận hành và bảo hành sửa lỗi kỹ thuật trong 30-60 ngày."
+            text="Bàn giao toàn bộ mã nguồn Git, tài liệu vận hành và bảo hành kỹ thuật trong 30-60 ngày."
           />
         </div>
       </section>
@@ -622,7 +621,7 @@ function Home() {
       <section className="split-feature">
         <div className="feature-visual">
           <div className="blueprint">
-            <div className="blueprint-caption">ENGINEERING WITH INTENT</div>
+            <div className="blueprint-caption">Đặc tả kiến trúc</div>
             <div className="blueprint-lines">
               <span />
               <span />
@@ -632,48 +631,47 @@ function Home() {
               <b />
             </div>
             <div className="blueprint-code">
-              <span>01</span>
-              <span>const <b>vantanProduct</b> = {'{'}</span>
-              <span>02</span>
+              <span>1</span>
+              <span>const <b>vtdPlatform</b> = {'{'}</span>
+              <span>2</span>
               <span>&nbsp;&nbsp;clearScope: <em>true</em>,</span>
-              <span>03</span>
+              <span>3</span>
               <span>&nbsp;&nbsp;cleanArchitecture: <em>true</em>,</span>
-              <span>04</span>
-              <span>&nbsp;&nbsp;sourceCodeOwnership: <em>"yours"</em></span>
-              <span>05</span>
+              <span>4</span>
+              <span>&nbsp;&nbsp;sourceCodeOwnership: <em>&apos;client&apos;</em></span>
+              <span>5</span>
               <span>{'}'}</span>
             </div>
             <div className="blueprint-stamp">
-              VT<span>·</span>DEV
+              VTD<span>·</span>STUDIO
             </div>
           </div>
         </div>
         <div className="feature-copy">
-          <span className="eyebrow">QUY TRÌNH & ĐỘI NGŨ CHUYÊN NGHIỆP</span>
+          <span className="eyebrow">Đội ngũ triển khai</span>
           <h2>
-            Đội ngũ kỹ sư tận tâm.<br />
-            <span className="muted-heading">Vận hành và quản lý chất lượng bởi CEO.</span>
+            Kỹ sư phần mềm trực tiếp thực thi<br />
+            <span className="muted-heading">vận hành dưới quy chuẩn kiểm duyệt chặt chẽ</span>
           </h2>
           <p>
-            Hợp tác trực tiếp cùng đội ngũ kỹ sư phần mềm chuyên trách tại VanTanTheDEV, dưới sự định hướng
-            kiến trúc và kiểm soát chất lượng của Nguyễn Văn Tấn (CEO & Giám đốc Vận hành). Mọi quyết định kỹ thuật
-            được giải thích rõ ràng, minh bạch và gắn liền với hiệu quả kinh doanh của bạn.
+            Hợp tác trực tiếp cùng đội ngũ kỹ sư chuyên trách tại VTD Studio theo quy trình kiểm soát kiến trúc
+            và chất lượng thống nhất. Mọi quyết định kỹ thuật đều được giải thích rõ ràng gắn với mục tiêu vận hành.
           </p>
           <Link to="/about" className="text-link">
-            Tìm hiểu triết lý và cấu trúc đội ngũ <ArrowRight size={16} />
+            Tìm hiểu triết lý và cấu trúc đội ngũ <ArrowRight size={16} strokeWidth={1.5} />
           </Link>
           <div className="feature-stats">
             <div>
-              <b>100%</b>
-              <span>Đội ngũ kỹ sư chuyên trách</span>
+              <b>4 mốc</b>
+              <span>Thanh toán gắn liền tiến độ từng giai đoạn</span>
             </div>
             <div>
-              <b>100%</b>
-              <span>Bàn giao mã nguồn</span>
+              <b>Git repo</b>
+              <span>Bàn giao toàn bộ mã nguồn và tài liệu</span>
             </div>
             <div>
-              <b>Lighthouse 95+</b>
-              <span>Tiêu chuẩn tối ưu tốc độ</span>
+              <b>30–60 ngày</b>
+              <span>Bảo hành sửa lỗi kỹ thuật sau bàn giao</span>
             </div>
           </div>
         </div>
@@ -683,33 +681,33 @@ function Home() {
       {reviews.length > 0 && (
         <section className="section" style={{ borderBottom: '1px solid var(--border)' }}>
           <SectionHead
-            index="03"
-            kicker="ĐÁNH GIÁ TỪ KHÁCH HÀNG"
+            index="3"
+            kicker="Đánh giá từ khách hàng"
             title={
               <>
                 Trải nghiệm thực tế<br />
-                <span className="muted-heading">từ các dự án đã bàn giao.</span>
+                <span className="muted-heading">từ các dự án đã bàn giao</span>
               </>
             }
             text="Đánh giá được gửi từ khách hàng sau khi hoàn tất nghiệm thu và bàn giao dự án."
           />
-          <div className="review-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
+          <div className="review-grid">
             {reviews.slice(0, 3).map((r, i) => (
               <div key={i} className="dash-panel" style={{ padding: 20 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <div style={{ display: 'flex', gap: 3, color: '#e5bb70' }}>
-                    {'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}
+                  <div style={{ display: 'flex', gap: 4, color: 'var(--text)' }}>
+                    {r.rating}/5
                   </div>
                   <span className="badge-tag badge-active" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <Check size={11} /> Khách hàng xác thực
+                    <Check size={14} strokeWidth={1.5} /> Khách hàng xác thực
                   </span>
                 </div>
-                <p style={{ fontSize: 11, color: '#cbd5e1', lineHeight: 1.8, margin: '0 0 14px' }}>
+                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.65, margin: '0 0 16px' }}>
                   "{r.body}"
                 </p>
-                <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, display: 'flex', justifyContent: 'space-between', fontSize: 10 }}>
-                  <b style={{ color: '#f1f5f9' }}>{r.name} {r.company && <small style={{ color: '#64748b', fontWeight: 400 }}>· {r.company}</small>}</b>
-                  <span style={{ color: '#94a3b8' }}>{r.service_title}</span>
+                <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <b style={{ color: 'var(--text)' }}>{r.name} {r.company && <small style={{ color: 'var(--muted)', fontWeight: 400 }}>· {r.company}</small>}</b>
+                  <span style={{ color: 'var(--muted)' }}>{r.service_title}</span>
                 </div>
               </div>
             ))}
@@ -720,34 +718,34 @@ function Home() {
       {/* FAQ Teaser */}
       <section className="faq-teaser">
         <div>
-          <span className="eyebrow">CÂU HỎI THƯỜNG GẶP</span>
+          <span className="eyebrow">Câu hỏi thường gặp</span>
           <h2>
-            Có vài điều<br />
-            <span className="muted-heading">nên biết trước khi bắt đầu.</span>
+            Những điều cần biết<br />
+            <span className="muted-heading">trước khi bắt đầu</span>
           </h2>
-          <p style={{ marginTop: 14, color: '#94a3b8', fontSize: 11, lineHeight: 1.8 }}>
-            Minh bạch ngay từ đầu là nền tảng cho một sản phẩm thành công.
+          <p className="faq-teaser-sub">
+            Minh bạch từ phạm vi đến chi phí là nền tảng cho một dự án bền vững.
           </p>
-          <Link to="/faq" className="text-link" style={{ marginTop: 18 }}>
-            Xem toàn bộ câu hỏi thường gặp <ArrowRight size={15} />
+          <Link to="/faq" className="text-link">
+            Xem toàn bộ câu hỏi thường gặp <ArrowRight size={16} strokeWidth={1.5} />
           </Link>
         </div>
         <div>
           <FaqItem
             q="Tôi chưa có bản đặc tả kỹ thuật chi tiết thì sao?"
-            a="Không sao cả. Bạn chỉ cần bắt đầu từ mục tiêu kinh doanh và những vấn đề bạn muốn giải quyết. Phần làm rõ phạm vi kỹ thuật, sơ đồ dữ liệu và lộ trình sẽ được thực hiện trong giai đoạn tư vấn ban đầu."
+            a="Bạn chỉ cần bắt đầu từ mục tiêu kinh doanh và những vấn đề cần giải quyết. Phần làm rõ phạm vi kỹ thuật, sơ đồ dữ liệu và lộ trình sẽ được đội ngũ thực hiện trong giai đoạn tư vấn đầu tiên."
           />
           <FaqItem
             q="Giá hiển thị trên website đã là giá cuối cùng chưa?"
-            a="Giá trên website là giá mẫu theo phạm vi tiêu chuẩn của từng gói. Với các yêu cầu tùy biến hoặc tích hợp đặc thù, tôi sẽ cung cấp bảng báo giá chi tiết từng hạng mục để bạn xác nhận trước khi bắt đầu."
+            a="Giá trên website là mức tham khảo theo phạm vi tiêu chuẩn của từng gói. Với các yêu cầu tùy biến hoặc tích hợp đặc thù, bạn sẽ nhận được bảng báo giá từng hạng mục để xác nhận trước khi ký triển khai."
           />
           <FaqItem
             q="Tôi có được nhận toàn bộ mã nguồn (source code) không?"
-            a="Có, 100%. Toàn bộ mã nguồn, tài liệu hướng dẫn và quyền sở hữu kho lưu trữ Git sẽ được bàn giao đầy đủ cho bạn sau khi nghiệm thu dự án."
+            a="Có. Toàn bộ mã nguồn, tài liệu hướng dẫn và quyền quản trị kho lưu trữ Git được bàn giao đầy đủ cho bạn sau khi nghiệm thu dự án."
           />
           <FaqItem
             q="Có hỗ trợ bảo hành và bảo trì sau khi bàn giao không?"
-            a="Mỗi gói dịch vụ đều đi kèm thời gian bảo hành kỹ thuật 30 - 60 ngày để theo dõi và khắc phục bất kỳ lỗi phát sinh trong phạm vi đã bàn giao hoàn toàn miễn phí."
+            a="Mỗi gói dịch vụ đi kèm thời gian bảo hành kỹ thuật 30 - 60 ngày để theo dõi vận hành và khắc phục các lỗi phát sinh trong phạm vi đã bàn giao."
           />
         </div>
       </section>
@@ -755,21 +753,273 @@ function Home() {
       {/* CTA Band */}
       <section className="cta-band">
         <div>
-          <span className="eyebrow">BẠN KHÔNG CẦN MỘT BẢN ĐẶC TẢ HOÀN HẢO</span>
+          <span className="eyebrow">Bắt đầu dự án</span>
           <h2>
-            Chỉ cần bắt đầu<br />
-            từ bài toán bạn cần giải quyết.
+            Chia sẻ mục tiêu sản phẩm<br />
+            bạn đang cần xây dựng
           </h2>
-          <p>Mô tả ý tưởng theo cách của bạn. Tôi sẽ cùng bạn kiến trúc giải pháp tối ưu.</p>
+          <p>Mô tả bài toán theo cách của bạn. Đội ngũ kỹ sư sẽ cùng bạn chốt phương án tối ưu.</p>
           <Link className="button button-bright" to="/custom-project">
-            Ước tính & Bắt đầu dự án <ArrowUpRight size={16} />
+            Ước tính & Bắt đầu dự án <ArrowUpRight size={16} strokeWidth={1.5} />
           </Link>
-        </div>
-        <div className="cta-watermark">
-          VT<span>·</span>D
         </div>
       </section>
     </main>
+  );
+}
+
+type EngineModuleId = 'ui' | 'web' | 'api' | 'edge';
+
+const ENGINE_MODULES: Record<
+  EngineModuleId,
+  {
+    code: string;
+    tab: string;
+    label: string;
+    routeBadge: string;
+    stack: string;
+    detail: string;
+    ctaLabel: string;
+    route: string;
+    vitals: { label: string; value: string; pct: number }[];
+  }
+> = {
+  ui: {
+    code: '01',
+    tab: 'Frontend UI',
+    label: 'DESIGN SYSTEM & INTERFACE',
+    routeBadge: 'vtd.studio/ui-system',
+    stack: 'Design Tokens · Responsive Grid · WCAG AA',
+    detail: 'Hệ thống component module hóa, design tokens đồng nhất và tối ưu trải nghiệm hiển thị trên mọi màn hình.',
+    ctaLabel: 'Xem gói UI/UX',
+    route: '/services/ui-ux-design-system',
+    vitals: [
+      { label: 'Grid Parity', value: '12-Col', pct: 100 },
+      { label: 'Accessibility', value: '98/100', pct: 98 },
+      { label: 'CLS Stability', value: '0.00', pct: 99 }
+    ]
+  },
+  web: {
+    code: '02',
+    tab: 'Web Core',
+    label: 'MODERN WEB ARCHITECTURE',
+    routeBadge: 'vtd.studio/web-core',
+    stack: 'React 19 · Next.js 15 · TypeScript',
+    detail: 'Nền tảng web tốc độ cao với kiến trúc SSR/CSR hiện đại, chuẩn SEO kỹ thuật và tối ưu Core Web Vitals.',
+    ctaLabel: 'Xem dịch vụ Web',
+    route: '/services/website-doanh-nghiep',
+    vitals: [
+      { label: 'Performance', value: '99/100', pct: 99 },
+      { label: 'First Paint', value: '0.8s', pct: 94 },
+      { label: 'SEO Ready', value: '100%', pct: 100 }
+    ]
+  },
+  api: {
+    code: '03',
+    tab: 'API & Data',
+    label: 'BACKEND CORE & INTEGRATION',
+    routeBadge: 'vtd.studio/api-core',
+    stack: 'Node.js · PostgreSQL · Redis · REST API',
+    detail: 'Tầng API chuẩn hóa, xác thực an toàn, phân quyền RBAC và cơ sở dữ liệu quan hệ tối ưu cho mở rộng lâu dài.',
+    ctaLabel: 'Xem gói Backend',
+    route: '/services/api-backend',
+    vitals: [
+      { label: 'P95 Latency', value: '34ms', pct: 95 },
+      { label: 'Type Safety', value: 'Strict', pct: 98 },
+      { label: 'Auth Security', value: 'OWASP', pct: 100 }
+    ]
+  },
+  edge: {
+    code: '04',
+    tab: 'Delivery',
+    label: 'QUALITY, CI/CD & HANDOVER',
+    routeBadge: 'vtd.studio/delivery',
+    stack: 'Docker · CI/CD · SSL · Git Handover',
+    detail: 'Kiểm thử tự động trước phát hành, cấu hình HTTPS bảo mật và bàn giao 100% kho mã nguồn sạch qua Git.',
+    ctaLabel: 'Ước tính dự án',
+    route: '/custom-project',
+    vitals: [
+      { label: 'Build Checks', value: 'Pass', pct: 100 },
+      { label: 'SSL / Edge', value: 'Grade A+', pct: 98 },
+      { label: 'Source Git', value: '100%', pct: 100 }
+    ]
+  }
+};
+
+const ENGINE_FLOW_NODES: { id: EngineModuleId; label: string }[] = [
+  { id: 'ui', label: 'UI Tokens' },
+  { id: 'web', label: 'Web Runtime' },
+  { id: 'api', label: 'Typed API' },
+  { id: 'edge', label: 'Edge Deploy' }
+];
+
+function DigitalEngine() {
+  const [activeMod, setActiveMod] = useState<EngineModuleId>('web');
+  const activeInfo = ENGINE_MODULES[activeMod];
+
+  return (
+    <div className="digital-engine" role="region" aria-label="Kiến trúc nền tảng Web VTD Studio">
+      <div className="engine-topbar">
+        <div className="engine-top-left">
+          <div className="window-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+          <span className="engine-title">VTD STUDIO / WEB PLATFORM</span>
+        </div>
+        <div className="engine-build-status">
+          <span className="engine-conn-dot" aria-hidden="true" />
+          <span>SYSTEM: PRODUCTION READY</span>
+        </div>
+      </div>
+
+      <div className="engine-workspace">
+        {/* Layer Switcher */}
+        <div className="web-layer-tabs" role="tablist" aria-label="Các tầng kiến trúc Web">
+          {(Object.keys(ENGINE_MODULES) as EngineModuleId[]).map(key => {
+            const mod = ENGINE_MODULES[key];
+            const active = activeMod === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`web-layer-tab layer-${key} ${active ? 'is-active' : ''}`}
+                onMouseEnter={() => setActiveMod(key)}
+                onFocus={() => setActiveMod(key)}
+                onClick={() => setActiveMod(key)}
+              >
+                <span className="wlt-code">{mod.code}</span>
+                <span>{mod.tab}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Representative Web Platform Stage */}
+        <div className={`web-canvas-card stage-${activeMod}`}>
+          <div className="web-browser-chrome">
+            <span className="web-url-badge">
+              <i aria-hidden="true" />
+              <span>https://{activeInfo.routeBadge}</span>
+            </span>
+            <span className="web-viewport-tags">Desktop · Tablet · Mobile</span>
+          </div>
+
+          <div className="web-stage-grid">
+            {/* Abstract Responsive Web Wireframe Schematic */}
+            <div className="web-wireframe" aria-hidden="true">
+              <div className={`wf-bar-nav ${activeMod === 'ui' ? 'is-highlight' : ''}`}>
+                <span className="wf-brand-pill" />
+                <div className="wf-nav-links">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+
+              <div className={`wf-hero-block ${activeMod === 'web' ? 'is-highlight' : ''}`}>
+                <div className="wf-hero-copy">
+                  <span className="wf-kicker" />
+                  <span className="wf-title-bar" />
+                  <span className="wf-sub-bar" />
+                  <div className="wf-cta-row">
+                    <i className="solid" />
+                    <i className="ghost" />
+                  </div>
+                </div>
+                <div className={`wf-mobile-slice ${activeMod === 'ui' || activeMod === 'edge' ? 'is-highlight' : ''}`}>
+                  <span className="wms-notch" />
+                  <span className="wms-block" />
+                  <span className="wms-line" />
+                  <span className="wms-line short" />
+                </div>
+              </div>
+
+              <div className={`wf-module-row ${activeMod === 'api' ? 'is-highlight' : ''}`}>
+                <div className="wf-cell">
+                  <i />
+                  <span />
+                </div>
+                <div className="wf-cell">
+                  <i />
+                  <span />
+                </div>
+                <div className="wf-cell">
+                  <i />
+                  <span />
+                </div>
+              </div>
+            </div>
+
+            {/* Live Web Standards Telemetry */}
+            <div className="web-vitals-panel">
+              <div className="wvp-head">
+                <span>WEB TELEMETRY</span>
+                <b>{activeInfo.code} / 04</b>
+              </div>
+              <div className="wvp-metrics">
+                {activeInfo.vitals.map(v => (
+                  <div className="wvp-item" key={v.label}>
+                    <div className="wvp-row">
+                      <span>{v.label}</span>
+                      <b>{v.value}</b>
+                    </div>
+                    <div className="wvp-track">
+                      <i style={{ width: `${v.pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="wvp-badge-row">
+                <span>HTTPS SSL</span>
+                <span>Git Ready</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Connected Architecture Flow Nodes */}
+        <div className="web-flow-strip" aria-label="Chuỗi kiến trúc hệ thống web">
+          {ENGINE_FLOW_NODES.map((node, i) => (
+            <div className="wfs-segment" key={node.id}>
+              {i > 0 && (
+                <div className="wf-connector" aria-hidden="true">
+                  <span className={`wf-packet ${i % 2 === 0 ? 'delay' : ''}`} />
+                </div>
+              )}
+              <button
+                type="button"
+                className={`wf-node flow-${node.id} ${activeMod === node.id ? 'is-active' : ''}`}
+                onMouseEnter={() => setActiveMod(node.id)}
+                onClick={() => setActiveMod(node.id)}
+              >
+                <i className={`wf-dot ${i === 3 ? 'green' : i === 2 ? 'violet' : 'accent'}`} />
+                <span>{node.label}</span>
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Interactive Technical Inspector Bar */}
+        <div className="engine-inspector">
+          <div className="inspector-main">
+            <span className="inspector-tag">
+              {activeInfo.code} · {activeInfo.label}
+            </span>
+            <p className="inspector-desc">{activeInfo.detail}</p>
+          </div>
+          <div className="inspector-meta">
+            <span>{activeInfo.stack}</span>
+            <Link to={activeInfo.route} className="inspector-link">
+              {activeInfo.ctaLabel} <ArrowUpRight size={14} strokeWidth={1.75} />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -815,7 +1065,7 @@ function Process({ n, title, text }: { n: string; title: string; text: string })
     <article className="process-item">
       <div className="process-n">
         {n}
-        <span> / 04</span>
+        <span> / 4</span>
       </div>
       <div className="process-rule" />
       <h3>{title}</h3>
@@ -829,10 +1079,10 @@ function ServiceCard({ service, index }: { service: Service; index: number }) {
     <Link to={`/services/${service.slug}`} className="service-card">
       <div className="card-top">
         <span className="card-index">
-          0{index} / {categoryName[service.category] || service.category}
+          {index} / {categoryName[service.category] || service.category}
         </span>
         <span className="card-arrow">
-          <ArrowUpRight size={16} />
+          <ArrowUpRight size={16} strokeWidth={1.5} />
         </span>
       </div>
       <div className={`card-visual cv-${(index % 3) + 1}`}>
@@ -841,7 +1091,7 @@ function ServiceCard({ service, index }: { service: Service; index: number }) {
             <i />
             <i />
             <i />
-            <span>{service.slug}.vantanthedev</span>
+            <span>{service.slug}.vtd.studio</span>
           </div>
           {index % 3 === 1 ? (
             <div className="visual-layout">
@@ -863,14 +1113,13 @@ function ServiceCard({ service, index }: { service: Service; index: number }) {
             </div>
           ) : (
             <div className="visual-window">
-              <span>01</span>
+              <span>1</span>
               <b>const stack =</b>
               <i>optimizedBuild()</i>
-              <small>✓ shipped with care</small>
+              <small>build.status: ready</small>
             </div>
           )}
         </div>
-        <span className="visual-orb" />
       </div>
       <h3>{service.title}</h3>
       <p>{service.summary}</p>
@@ -879,7 +1128,7 @@ function ServiceCard({ service, index }: { service: Service; index: number }) {
           Từ <b>{money(service.starting_price)}</b>
         </span>
         <span>
-          {service.delivery_days} ngày <ArrowRight size={14} />
+          {service.delivery_days} ngày <ArrowRight size={16} strokeWidth={1.5} />
         </span>
       </div>
     </Link>
@@ -926,10 +1175,10 @@ function Services() {
   return (
     <main className="page-main">
       <div className="page-hero compact">
-        <span className="eyebrow">DANH MỤC DỊCH VỤ / 08 GÓI DỰ ÁN</span>
+        <span className="eyebrow">Danh mục dịch vụ · 8 gói dự án</span>
         <h1>
-          Xây dựng điều bạn cần.<br />
-          <span className="muted-heading">Với phạm vi & chi phí rõ ràng.</span>
+          Xây dựng điều bạn cần<br />
+          <span className="muted-heading">với phạm vi và chi phí rõ ràng</span>
         </h1>
         <p>
           Các gói dưới đây được chuẩn hóa theo thực tế triển khai. Mỗi dự án đều được
@@ -940,11 +1189,11 @@ function Services() {
       <div className="service-discovery">
         <div className="discover-controls">
           <label className="discover-search">
-            <Search size={17} />
+            <Search size={16} strokeWidth={1.5} />
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="Tìm theo website, mobile, API, SaaS..."
+              placeholder="Tìm dịch vụ, nền tảng"
             />
             <kbd>⌘ K</kbd>
           </label>
@@ -997,8 +1246,8 @@ function Services() {
 
       <div className="custom-banner">
         <div>
-          <span className="eyebrow">YÊU CẦU DỰ ÁN TÙY BIẾN</span>
-          <h2>Chưa thấy gói dịch vụ khớp 100% với bài toán?</h2>
+          <span className="eyebrow">Yêu cầu dự án tùy biến</span>
+          <h2>Chưa thấy gói phù hợp hoàn toàn với bài toán</h2>
           <p>
             Sử dụng công cụ ước tính dự án riêng để tính toán chi phí linh hoạt theo số màn hình,
             tính năng đặc thù và nền tảng bạn mong muốn.
@@ -1073,11 +1322,11 @@ function ServiceDetail() {
         <div>
           <div className="eyebrow">
             {categoryName[service.category] || service.category}{' '}
-            <span className="eyebrow-sep">/</span> {service.delivery_days}+ NGÀY BÀN GIAO
+            <span className="eyebrow-sep">/</span> {service.delivery_days} ngày bàn giao tiêu chuẩn
           </div>
           <h1>
             {service.title}<br />
-            <span className="muted-heading">chuẩn hóa & vững chắc.</span>
+            <span className="muted-heading">chuẩn hóa và vững chắc</span>
           </h1>
           <p>{service.summary}</p>
           <div className="detail-actions">
@@ -1167,7 +1416,7 @@ function ServiceDetail() {
           <div className="scope-note">
             <span>YÊU CẦU NGOÀI PHẠM VI</span>
             <p>
-              Nếu dự án của bạn có các tính năng đặc thù ngoài gói mẫu, tôi sẽ phân tích và
+              Nếu dự án của bạn có các tính năng đặc thù ngoài gói mẫu, đội ngũ kỹ sư VTD Studio sẽ phân tích và
               báo giá bổ sung bằng văn bản trước khi bắt đầu. Không bao giờ có chi phí ẩn phát sinh.
             </p>
           </div>
@@ -1217,6 +1466,7 @@ function ServiceDetail() {
           </p>
         </div>
 
+        <div className="table-scroll-hint">Vuốt ngang để xem đầy đủ 3 gói →</div>
         <div className="comparison-table-wrap">
           <table className="comparison-table">
             <thead>
@@ -1263,7 +1513,7 @@ function ServiceDetail() {
                 {packages.map(p => (
                   <td key={p.id}>
                     <span className="feature-check">
-                      <Check size={14} /> Có (100% sở hữu)
+                      <Check size={16} strokeWidth={1.5} /> Đầy đủ quyền sở hữu
                     </span>
                   </td>
                 ))}
@@ -1273,7 +1523,7 @@ function ServiceDetail() {
                 {packages.map(p => (
                   <td key={p.id}>
                     <span className="feature-check">
-                      <Check size={14} /> Lighthouse 90+
+                      <Check size={16} strokeWidth={1.5} /> Đã kiểm thử trước bàn giao
                     </span>
                   </td>
                 ))}
@@ -1332,13 +1582,13 @@ function ServiceDetail() {
 
       {/* Bottom CTA */}
       <div className="detail-bottom">
-        <span className="eyebrow">BẮT ĐẦU DỰ ÁN</span>
+        <span className="eyebrow">Bắt đầu dự án</span>
         <h2>
-          Sẵn sàng đưa sản phẩm vào phát triển?<br />
-          <span className="muted-heading">Bắt đầu từ một mô tả bài toán.</span>
+          Sẵn sàng đưa sản phẩm vào phát triển<br />
+          <span className="muted-heading">từ một mô tả bài toán cụ thể</span>
         </h2>
         <Link to={`/book/${service.slug}`} className="button button-bright">
-          Đặt dịch vụ {service.title} <ArrowUpRight size={15} />
+          Đặt dịch vụ {service.title} <ArrowUpRight size={16} strokeWidth={1.5} />
         </Link>
       </div>
     </main>
@@ -1525,7 +1775,7 @@ function BookingAuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
       if (res.token) setAuthToken(res.token);
       setUser(userData);
       trackEvent('auth_success', { method: 'email', mode: tab, source: 'booking_gate' });
-      flash(tab === 'register' ? 'Đã tạo tài khoản thành công! Bạn có thể tiếp tục chọn gói dự án.' : 'Đăng nhập thành công!');
+      flash(tab === 'register' ? 'Đã tạo tài khoản thành công. Bạn có thể tiếp tục chọn gói dự án.' : 'Đăng nhập thành công.');
       onAuthenticated();
     } catch (err: any) {
       setError(err.message || 'Xác thực tài khoản chưa thành công.');
@@ -1540,7 +1790,7 @@ function BookingAuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
         <span className="badge-tag badge-active" style={{ marginBottom: 12 }}>BƯỚC 0 / 5 · XÁC THỰC TÀI KHOẢN KHÁCH HÀNG</span>
         <h2>Yêu cầu tài khoản trước khi khởi tạo dự án</h2>
         <p>
-          Mọi dự án tại VanTanTheDEV đều được cấp một Không gian làm việc riêng biệt (Client Workspace) để trao đổi bảo mật với Đội ngũ Kỹ sư, theo dõi tiến độ và nhận bàn giao mã nguồn.
+          Mọi dự án tại VanTanTheDEV Studio đều được cấp một Không gian làm việc riêng biệt (Client Workspace) để trao đổi bảo mật với Đội ngũ Kỹ sư, theo dõi tiến độ và nhận bàn giao mã nguồn.
         </p>
       </div>
 
@@ -1582,7 +1832,7 @@ function BookingAuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
                 required
               />
             </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="two-col-grid">
               <Field label="Số điện thoại / Zalo">
                 <input
                   type="tel"
@@ -1761,7 +2011,7 @@ function Booking() {
       });
       setDiscountAmount(res.discountAmount);
       setCouponStatus(`Áp dụng mã ${res.code}: Giảm ${money(res.discountAmount)}`);
-      flash(`Đã áp dụng mã giảm giá ${res.code}!`);
+      flash(`Đã áp dụng mã giảm giá ${res.code}`);
     } catch (e: any) {
       setDiscountAmount(0);
       setCouponStatus(null);
@@ -1819,7 +2069,7 @@ function Booking() {
         amount: order.amount,
         paymentMethod
       });
-      flash(`Đã tạo đơn hàng ${order.orderNumber} thành công!`);
+      flash(`Đã tạo đơn hàng ${order.orderNumber}`);
 
       // If VietQR is chosen, prompt quick VietQR modal
       if (paymentMethod === 'vietqr') {
@@ -1845,14 +2095,14 @@ function Booking() {
       </div>
 
       <div className="booking-intro">
-        <span className="eyebrow">QUY TRÌNH ĐẶT DỊCH VỤ / {service.title.toUpperCase()}</span>
+        <span className="eyebrow">Quy trình đặt dịch vụ · {service.title}</span>
         <h1>
           Cùng lên kế hoạch<br />
-          <span className="muted-heading">cho dự án của bạn.</span>
+          <span className="muted-heading">cho dự án của bạn</span>
         </h1>
         <p>
-          Không thu phí trước ở bước này. Bạn sẽ nhận được bản xác nhận phạm vi và lịch trình
-          chi tiết từ Đội ngũ Kỹ sư VanTanTheDEV (được phê duyệt bởi Giám đốc Vận hành) trước khi khởi động.
+          Chưa phát sinh chi phí ở bước này. Bạn sẽ nhận được bản xác nhận phạm vi và lộ trình
+          chi tiết từ đội ngũ kỹ sư VTD Studio trước khi khởi động.
         </p>
       </div>
 
@@ -1885,8 +2135,8 @@ function Booking() {
           {/* Step 1: Package Selection */}
           {step === 1 && (
             <div className="booking-step">
-              <span className="eyebrow">BƯỚC 01 / GÓI DỊCH VỤ</span>
-              <h2>Chọn gói phạm vi phù hợp với bạn.</h2>
+              <span className="eyebrow">Bước 1 · Gói dịch vụ</span>
+              <h2>Chọn gói phạm vi phù hợp</h2>
 
               <div className="step-guidance-card">
                 <div className="step-guidance-icon"><Compass size={18} /></div>
@@ -1931,7 +2181,7 @@ function Booking() {
           {/* Step 2: Project Requirements */}
           {step === 2 && (
             <div className="booking-step">
-              <span className="eyebrow">BƯỚC 02 / YÊU CẦU DỰ ÁN</span>
+              <span className="eyebrow">Bước 2 · Yêu cầu dự án</span>
               <h2>Mô tả bài toán bạn muốn giải quyết.</h2>
 
               <div className="step-guidance-card">
@@ -1998,7 +2248,7 @@ function Booking() {
                   <input
                     value={form.budget}
                     onChange={e => change('budget', e.target.value)}
-                    placeholder="Ví dụ: 15.000.000đ - 25.000.000đ"
+                    placeholder="Ví dụ: 20.000.000đ - 35.000.000đ"
                   />
                 </Field>
               </div>
@@ -2008,7 +2258,7 @@ function Booking() {
           {/* Step 3: Add-ons */}
           {step === 3 && (
             <div className="booking-step">
-              <span className="eyebrow">BƯỚC 03 / TIỆN ÍCH MỞ RỘNG</span>
+              <span className="eyebrow">Bước 3 · Tiện ích mở rộng</span>
               <h2>Chọn thêm các module bạn cần.</h2>
 
               <div className="step-guidance-card">
@@ -2057,7 +2307,7 @@ function Booking() {
           {/* Step 4: Coupons & Payment Method */}
           {step === 4 && (
             <div className="booking-step">
-              <span className="eyebrow">BƯỚC 04 / ƯU ĐÃI & PHƯƠNG THỨC</span>
+              <span className="eyebrow">Bước 4 · Ưu đãi & Thanh toán</span>
               <h2>Mã ưu đãi & Phương thức thanh toán.</h2>
 
               <div className="step-guidance-card">
@@ -2069,14 +2319,14 @@ function Booking() {
               </div>
 
               <div className="coupon-box">
-                <span className="eyebrow" style={{ color: '#b7a9ff', marginBottom: 6, display: 'block' }}>
+                <span className="eyebrow" style={{ marginBottom: 6, display: 'block' }}>
                   <Tag size={13} style={{ verticalAlign: -2 }} /> MÃ GIẢM GIÁ (COUPON)
                 </span>
                 <div className="coupon-input-group">
                   <input
                     value={couponCode}
                     onChange={e => setCouponCode(e.target.value.toUpperCase())}
-                    placeholder="Ví dụ: VANTAN10, WELCOME500"
+                    placeholder="Ví dụ: VTD10, WELCOME500"
                   />
                   <button type="button" className="button button-quiet" onClick={verifyCoupon}>
                     Áp dụng
@@ -2088,7 +2338,7 @@ function Booking() {
                   </div>
                 )}
                 <small style={{ color: '#64748b', fontSize: 9, display: 'block', marginTop: 8 }}>
-                  Mẹo: Nhập <b>VANTAN10</b> (Giảm 10% đơn từ 5tr) hoặc <b>WELCOME500</b> (Giảm 500k cho khách mới).
+                  Mẹo: Nhập <b>VTD10</b> (Giảm 10% đơn từ 8tr) hoặc <b>WELCOME500</b> (Giảm 500k đơn từ 5tr).
                 </small>
               </div>
 
@@ -2124,7 +2374,7 @@ function Booking() {
           {/* Step 5: Review & Confirm */}
           {step === 5 && (
             <div className="booking-step">
-              <span className="eyebrow">BƯỚC 05 / XÁC NHẬN</span>
+              <span className="eyebrow">Bước 5 · Xác nhận</span>
               <h2>Kiểm tra thông tin trước khi gửi.</h2>
 
               <div className="step-guidance-card">
@@ -2286,31 +2536,31 @@ function Estimator() {
 
   const base =
     type === 'Mobile app'
-      ? 18000000
+      ? 25000000
       : type === 'SaaS / Nền tảng số'
-      ? 22000000
+      ? 30000000
       : type === 'API / Backend'
-      ? 8500000
+      ? 12000000
       : type === 'UI/UX Design System'
-      ? 7000000
-      : 6500000;
+      ? 9500000
+      : 9000000;
 
   const featureCosts: Record<string, number> = {
-    'Tài khoản & Phân quyền (RBAC)': 2200000,
-    'Thanh toán Quét mã VietQR tự động': 3200000,
-    'Custom Admin Dashboard': 4500000,
-    'Tích hợp API hệ thống bên thứ 3': 2000000,
-    'Cơ sở dữ liệu riêng (PostgreSQL)': 2500000,
-    'AI / Tự động hóa quy trình': 6000000,
-    'Triển khai Production & Docker CI/CD': 1800000,
-    'SEO Kỹ thuật & Tối ưu Lighthouse 95+': 1200000
+    'Tài khoản & Phân quyền (RBAC)': 3000000,
+    'Thanh toán Quét mã VietQR tự động': 4500000,
+    'Custom Admin Dashboard': 6500000,
+    'Tích hợp API hệ thống bên thứ 3': 3000000,
+    'Cơ sở dữ liệu riêng (PostgreSQL)': 3500000,
+    'AI / Tự động hóa quy trình': 8500000,
+    'Triển khai Production & Docker CI/CD': 2500000,
+    'SEO kỹ thuật & Tối ưu tốc độ tải trang': 1800000
   };
 
   const total =
     base +
-    Math.max(0, pages - 5) * 850000 +
+    Math.max(0, pages - 5) * 1200000 +
     features.reduce((n, f) => n + (featureCosts[f] || 0), 0) +
-    (maintenance ? 2800000 : 0);
+    (maintenance ? 3800000 : 0);
 
   const targetSlug =
     type === 'Mobile app'
@@ -2326,21 +2576,21 @@ function Estimator() {
   return (
     <main className="page-main">
       <div className="page-hero compact">
-        <span className="eyebrow">ƯỚC TÍNH DỰ ÁN TÙY BIẾN / PROJECT ESTIMATOR</span>
+        <span className="eyebrow">Ước tính dự án tùy biến</span>
         <h1>
-          Ý tưởng của bạn,<br />
-          <span className="muted-heading">một con số tham khảo rõ ràng.</span>
+          Bài toán của bạn,<br />
+          <span className="muted-heading">ước lượng ngân sách rõ ràng</span>
         </h1>
         <p>
-          Chọn các tiêu chí bên dưới để ước tính khoảng đầu tư ban đầu cho phần mềm của bạn.
-          Sau đó, tôi sẽ cùng bạn phân tích kiến trúc chi tiết.
+          Chọn các tiêu chí bên dưới để tham khảo chi phí ban đầu cho phần mềm của bạn.
+          Sau đó, đội ngũ kỹ sư sẽ phân tích kiến trúc chi tiết.
         </p>
       </div>
 
       <div className="estimator-layout">
         <section className="estimate-controls">
           <div className="estimate-section">
-            <span className="estimate-number">01</span>
+            <span className="estimate-number">1</span>
             <div>
               <label>Loại sản phẩm cần xây dựng</label>
               <div className="choice-row">
@@ -2364,7 +2614,7 @@ function Estimator() {
           </div>
 
           <div className="estimate-section">
-            <span className="estimate-number">02</span>
+            <span className="estimate-number">2</span>
             <div>
               <label>Tính năng & Module dự kiến</label>
               <div className="feature-check-grid">
@@ -2393,7 +2643,7 @@ function Estimator() {
           </div>
 
           <div className="estimate-section">
-            <span className="estimate-number">03</span>
+            <span className="estimate-number">3</span>
             <div className="page-count">
               <label htmlFor="pagecount">Số lượng trang / màn hình dự kiến: <b>{pages}</b></label>
               <div>
@@ -2411,7 +2661,7 @@ function Estimator() {
           </div>
 
           <div className="estimate-section">
-            <span className="estimate-number">04</span>
+            <span className="estimate-number">4</span>
             <div>
               <label className="maintenance-choice">
                 <span>Gói bảo hành & đồng hành mở rộng (60 ngày)</span>
@@ -2451,7 +2701,7 @@ function Estimator() {
               Phần mềm nền tảng <b>{money(base)}</b>
             </span>
             <span>
-              {pages} màn hình / trang <b>{money(Math.max(0, pages - 5) * 850000)}</b>
+              {pages} màn hình / trang <b>{money(Math.max(0, pages - 5) * 1200000)}</b>
             </span>
             <span>
               {features.length} module nâng cao{' '}
@@ -2459,7 +2709,7 @@ function Estimator() {
             </span>
             {maintenance && (
               <span>
-                Bảo hành mở rộng 60 ngày <b>{money(2800000)}</b>
+                Bảo hành mở rộng 60 ngày <b>{money(3800000)}</b>
               </span>
             )}
           </div>
@@ -2468,7 +2718,7 @@ function Estimator() {
             <span>ⓘ</span>
             <p>
               Đây là giá ước tính tham khảo, chưa phải báo giá cuối cùng.
-              Chi phí chính xác sẽ được chốt sau khi tôi phân tích đặc tả yêu cầu cùng bạn.
+              Chi phí chính xác sẽ được chốt sau khi đội ngũ VTD Studio phân tích đặc tả yêu cầu cùng bạn.
             </p>
           </div>
 
@@ -2586,19 +2836,18 @@ function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
   return (
     <main className="auth-page">
       <div className="auth-art">
-        <div className="auth-pattern" />
-        <span className="eyebrow">VANTANTHEDEV / CLIENT WORKSPACE</span>
+        <span className="eyebrow">VTD Studio · Client Workspace</span>
         <div className="auth-art-copy">
           <div className="auth-mark">
-            VT<span>·</span>DEV
+            VTD<span>·</span>STUDIO
           </div>
           <h2>
             Không gian để dự án<br />
             của bạn <span>tiến lên.</span>
           </h2>
           <p>
-            Theo dõi tiến độ theo thời gian thực, trao đổi trực tiếp cùng đội ngũ kỹ sư phụ trách dự án,
-            dưới sự kiểm soát chất lượng của CEO & Ban Vận hành.
+            Theo dõi tiến độ theo thời gian thực, trao đổi trực tiếp cùng đội ngũ kỹ sư phụ trách dự án
+            theo quy chuẩn kiểm soát chất lượng thống nhất của VTD Studio.
           </p>
           <div className="auth-value">
             <Check /> Lộ trình dự án 06 mốc minh bạch
@@ -2611,7 +2860,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
           </div>
         </div>
         <span className="auth-art-foot">
-          VANTANTHEDEV SOFTWARE STUDIO · ĐỘI NGŨ KỸ SƯ CHUYÊN NGHIỆP
+          VANTANTHEDEV STUDIO · VTD STUDIO
         </span>
       </div>
 
@@ -2620,29 +2869,29 @@ function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
           <span className="brand-mark">
             <Code2 size={16} />
           </span>{' '}
-          VanTanThe<span className="brand-accent">DEV</span>
+          VanTanThe<span className="brand-accent">DEV Studio</span>
         </div>
         <div className="auth-form-wrap">
           <span className="eyebrow">
             {forgot
-              ? 'KHÔI PHỤC TÀI KHOẢN'
+              ? 'Khôi phục tài khoản'
               : register
-              ? 'TẠO TÀI KHOẢN KHÁCH HÀNG'
-              : 'CHÀO MỪNG TRỞ LẠI'}
+              ? 'Tạo tài khoản khách hàng'
+              : 'Truy cập không gian dự án'}
           </span>
           <h1>
             {forgot
-              ? 'Đặt lại mật khẩu.'
+              ? 'Đặt lại mật khẩu'
               : register
-              ? 'Bắt đầu dự án mới.'
-              : 'Đăng nhập.'}
+              ? 'Bắt đầu dự án mới'
+              : 'Đăng nhập'}
           </h1>
           <p>
             {forgot
               ? 'Nhập email đã đăng ký để nhận mã khôi phục mật khẩu.'
               : register
               ? 'Tạo tài khoản để gửi yêu cầu và theo dõi tiến độ dự án.'
-              : 'Mở không gian dự án của bạn tại VanTanTheDEV.'}
+              : 'Mở không gian dự án của bạn tại VTD Studio.'}
           </p>
 
           {!forgot && (
@@ -2670,7 +2919,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
                     required
                   />
                 </Field>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="two-col-grid">
                   <Field label="Số điện thoại">
                     <input
                       type="tel"
@@ -2803,7 +3052,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
 
         <div className="auth-bottom">
           <Link to="/">← Quay lại trang chủ</Link>
-          <span>HỖ TRỢ TRỰC TIẾP · VANTANTHEDEV</span>
+          <span>HỖ TRỢ TRỰC TIẾP · VTD STUDIO</span>
         </div>
       </div>
     </main>
@@ -2837,7 +3086,7 @@ function RequireUser({
       <main className="page-main">
         <Empty
           title="Khu vực dành riêng cho Quản trị viên"
-          text="Tài khoản hiện tại không có quyền truy cập hệ thống quản trị VanTanTheDEV."
+          text="Tài khoản hiện tại không có quyền truy cập hệ thống quản trị VTD Studio."
           action="Về trang tổng quan"
           to="/dashboard"
         />
@@ -2908,11 +3157,11 @@ function DashboardNav() {
     <aside className="workspace-nav">
       <Link className="workspace-brand" to="/dashboard">
         <span className="brand-mark">
-          <Code2 size={15} />
+          <Code2 size={16} strokeWidth={1.5} />
         </span>
-        CLIENT SPACE
+        Client Space
       </Link>
-      <span className="workspace-nav-label">QUẢN TRỊ DỰ ÁN CỦA BẠN</span>
+      <span className="workspace-nav-label">Quản trị dự án</span>
       {links.map(([path, label, Icon]: any) => (
         <NavLink
           key={path}
@@ -2920,22 +3169,21 @@ function DashboardNav() {
           to={`/dashboard${path ? `/${path}` : ''}`}
           className={({ isActive }) => `workspace-link ${isActive ? 'active' : ''}`}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Icon size={14} style={{ color: 'inherit' }} />
+          <span className="workspace-link-inner">
+            <Icon size={16} strokeWidth={1.5} />
             {label}
           </span>
-          <span>{path === 'orders' ? '↗' : ''}</span>
+          {path === 'orders' && <ArrowUpRight size={16} strokeWidth={1.5} />}
         </NavLink>
       ))}
 
       {user?.role === 'admin' && (
-        <Link
-          to="/admin"
-          className="workspace-link"
-          style={{ marginTop: 8, background: 'rgba(124,92,255,0.1)', color: '#c4b5fd' }}
-        >
-          <span>⚡ Bảng Quản Trị Studio</span>
-          <ArrowUpRight size={13} />
+        <Link to="/admin" className="workspace-link workspace-link-elevated">
+          <span className="workspace-link-inner">
+            <ShieldCheck size={16} strokeWidth={1.5} />
+            Quản trị Studio
+          </span>
+          <ArrowUpRight size={16} strokeWidth={1.5} />
         </Link>
       )}
 
@@ -2971,12 +3219,12 @@ function DashboardHome() {
     <div className="dashboard-content">
       <div className="dashboard-heading">
         <div>
-          <span className="eyebrow">CLIENT WORKSPACE / TỔNG QUAN</span>
-          <h1>Chào {user?.name.split(' ').slice(-1)[0]}.</h1>
-          <p>Không gian quản lý tiến độ, trao đổi trực tiếp với đội ngũ kỹ sư và thanh toán dự án.</p>
+          <span className="eyebrow">Không gian khách hàng · Tổng quan</span>
+          <h1>Tổng quan dự án</h1>
+          <p>Theo dõi tiến độ, trao đổi trực tiếp với đội ngũ kỹ sư và thanh toán dự án.</p>
         </div>
         <Link to="/custom-project" className="button button-bright">
-          Tạo yêu cầu mới <ArrowUpRight size={15} />
+          Tạo yêu cầu mới <ArrowUpRight size={16} strokeWidth={1.5} />
         </Link>
       </div>
 
@@ -2987,7 +3235,7 @@ function DashboardHome() {
             <div className="next-action-badges">
               <span className="badge badge-accent">BƯỚC TIẾP THEO CHO BẠN</span>
             </div>
-            <h3>Khởi tạo dự án đầu tiên cùng Đội ngũ VanTanTheDEV</h3>
+            <h3>Khởi tạo dự án đầu tiên cùng Đội ngũ VTD Studio</h3>
             <p>
               Bạn đã có tài khoản khách hàng. Hãy chọn một gói dịch vụ phù hợp hoặc gửi yêu cầu dự án riêng
               để đội ngũ kỹ sư phân tích kiến trúc và phản hồi lộ trình cụ thể trong vòng 24h.
@@ -3089,7 +3337,7 @@ function DashboardHome() {
         <div className="onboarding-guide-card">
           <span className="step-num">03</span>
           <h4>Nghiệm thu & Bàn giao 100% mã nguồn</h4>
-          <p>Nhận toàn bộ Git repository, tài liệu triển khai và hóa đơn điện tử có xác thực bởi CEO & COO.</p>
+          <p>Nhận toàn bộ Git repository, tài liệu triển khai và hóa đơn điện tử chính thức từ VTD Studio.</p>
         </div>
       </div>
 
@@ -3347,7 +3595,7 @@ function OrderDetail() {
         body: JSON.stringify({ reference: paymentRef })
       });
       setProofMsg('Đã gửi thông tin đối soát. Quản trị viên sẽ kiểm tra và kích hoạt dự án.');
-      flash('Đã gửi thông tin chuyển khoản đối soát!');
+      flash('Đã gửi thông tin chuyển khoản đối soát');
       loadOrder();
       loadMessages();
     } catch (err: any) {
@@ -3373,7 +3621,7 @@ function OrderDetail() {
       });
       setUploadName('');
       setUploadUrl('');
-      flash('Đã thêm tệp tài liệu vào dự án!');
+      flash('Đã thêm tệp tài liệu vào dự án');
       loadOrder();
     } catch (err: any) {
       flash(err.message);
@@ -3390,7 +3638,7 @@ function OrderDetail() {
         body: JSON.stringify({ rating, body: reviewBody })
       });
       setReviewMsg('Đánh giá của bạn đã được gửi và đang chờ duyệt!');
-      flash('Cảm ơn bạn đã đánh giá dự án!');
+      flash('Đã lưu đánh giá dự án');
       loadOrder();
     } catch (err: any) {
       setReviewMsg(err.message);
@@ -3488,7 +3736,7 @@ function OrderDetail() {
           ))}
         </div>
         <p className="timeline-note">
-          Tiến độ được cập nhật bởi Đội ngũ Kỹ sư & Giám sát chất lượng bởi Nguyễn Văn Tấn (CEO & Giám đốc Vận hành) theo từng mốc bàn giao thực tế.
+          Tiến độ được cập nhật bởi Đội ngũ Kỹ sư & kiểm soát chất lượng của VTD Studio theo từng mốc bàn giao thực tế.
         </p>
       </div>
 
@@ -3540,32 +3788,25 @@ function OrderDetail() {
 
       {/* VietQR Quick Payment Box if unpaid */}
       {order.payment_status !== 'paid' && (
-        <div
-          className="dash-panel"
-          style={{
-            marginTop: 14,
-            borderColor: 'rgba(124, 92, 255, 0.4)',
-            background: 'linear-gradient(145deg, rgba(124, 92, 255, 0.05), #101319)'
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <div className="dash-panel vietqr-panel">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
             <div>
-              <span className="eyebrow" style={{ color: '#b7a9ff' }}>
-                THANH TOÁN DỰ ÁN QUA VIETQR
+              <span className="eyebrow">
+                Thanh toán dự án qua VietQR
               </span>
-              <h3 style={{ margin: '4px 0 0', font: '600 15px var(--display)' }}>
-                Quét mã QR Ngân Hàng hoặc Chuyển khoản
+              <h3 style={{ margin: '4px 0 0', fontSize: 16, fontWeight: 500 }}>
+                Quét mã QR ngân hàng hoặc chuyển khoản
               </h3>
             </div>
             <button
               className="button button-small button-bright"
               onClick={() => openVietQr(order.order_number, order.amount)}
             >
-              <QrCode size={14} /> Mở mã VietQR lớn
+              <QrCode size={16} strokeWidth={1.5} /> Mở mã VietQR lớn
             </button>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 1fr', gap: 20, alignItems: 'center' }}>
+          <div className="vietqr-inline-grid">
             <div
               style={{
                 background: '#fff',
@@ -3597,7 +3838,7 @@ function OrderDetail() {
                     className="copy-pill"
                     onClick={() => {
                       navigator.clipboard.writeText('0987654321');
-                      flash('Đã sao chép STK!');
+                      flash('Đã sao chép STK');
                     }}
                   >
                     Sao chép
@@ -3606,17 +3847,17 @@ function OrderDetail() {
               </div>
               <div className="bank-row">
                 <span>Chủ tài khoản:</span>
-                <b>NGUYEN VAN TAN</b>
+                <b>VTD STUDIO</b>
               </div>
               <div className="bank-row">
                 <span>Số tiền:</span>
                 <div>
-                  <b style={{ color: '#60d3a2' }}>{money(order.amount)}</b>
+                  <b style={{ color: 'var(--positive)' }}>{money(order.amount)}</b>
                   <button
                     className="copy-pill"
                     onClick={() => {
                       navigator.clipboard.writeText(String(order.amount));
-                      flash('Đã sao chép số tiền!');
+                      flash('Đã sao chép số tiền');
                     }}
                   >
                     Sao chép
@@ -3626,12 +3867,12 @@ function OrderDetail() {
               <div className="bank-row">
                 <span>Nội dung CK:</span>
                 <div>
-                  <b style={{ color: '#a08cff' }}>{order.order_number}</b>
+                  <b style={{ color: 'var(--accent)' }}>{order.order_number}</b>
                   <button
                     className="copy-pill"
                     onClick={() => {
                       navigator.clipboard.writeText(order.order_number);
-                      flash('Đã sao chép nội dung!');
+                      flash('Đã sao chép nội dung');
                     }}
                   >
                     Sao chép
@@ -3721,7 +3962,7 @@ function OrderDetail() {
             {order.payment_reference && (
               <div>
                 <span>Mã giao dịch đối soát:</span>
-                <span style={{ fontFamily: 'var(--mono)', color: '#a08cff', fontSize: 10 }}>
+                <span style={{ fontFamily: 'var(--mono)', color: 'var(--accent)', fontSize: 12 }}>
                   {order.payment_reference}
                 </span>
               </div>
@@ -3730,9 +3971,9 @@ function OrderDetail() {
 
           {/* Project Files & Deliverables Section */}
           <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span className="eyebrow">
-                <FileText size={13} style={{ verticalAlign: -2 }} /> TÀI LIỆU & SẢN PHẨM BÀN GIAO ({order.files?.length || 0})
+                Tài liệu & sản phẩm bàn giao ({order.files?.length || 0})
               </span>
             </div>
 
@@ -3741,15 +3982,15 @@ function OrderDetail() {
                 order.files.map((f: any) => (
                   <div className="file-row" key={f.id}>
                     <div className="file-info">
-                      <FileText size={15} style={{ color: f.is_deliverable ? '#50d9e8' : '#a08cff' }} />
+                      <FileText size={16} strokeWidth={1.5} style={{ color: f.is_deliverable ? 'var(--accent)' : 'var(--text-secondary)' }} />
                       <div>
                         <b>{f.file_name}</b>
-                        <small style={{ display: 'block', color: '#64748b' }}>
+                        <small style={{ display: 'block', color: 'var(--muted)' }}>
                           {date(f.created_at)}
                         </small>
                       </div>
                       {f.is_deliverable ? (
-                        <span className="deliverable-tag">SẢN PHẨM BÀN GIAO</span>
+                        <span className="deliverable-tag">Sản phẩm bàn giao</span>
                       ) : null}
                     </div>
                     <a
@@ -3757,9 +3998,8 @@ function OrderDetail() {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-button"
-                      style={{ color: '#5bd7de' }}
                     >
-                      <Download size={13} /> Mở tệp
+                      <Download size={16} strokeWidth={1.5} /> Mở tệp
                     </a>
                   </div>
                 ))
@@ -3771,18 +4011,16 @@ function OrderDetail() {
             </div>
 
             {/* Upload File Form */}
-            <form onSubmit={uploadFile} style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8 }}>
+            <form onSubmit={uploadFile} className="upload-file-grid">
               <input
                 value={uploadName}
                 onChange={e => setUploadName(e.target.value)}
                 placeholder="Tên tệp (ví dụ: Logo_Brand.zip)"
-                style={{ height: 32, padding: '0 8px', fontSize: 9, background: '#0d1017', border: '1px solid var(--border)', borderRadius: 4, color: '#fff' }}
               />
               <input
                 value={uploadUrl}
                 onChange={e => setUploadUrl(e.target.value)}
                 placeholder="Link tài liệu (Drive / Figma / Dropbox)"
-                style={{ height: 32, padding: '0 8px', fontSize: 9, background: '#0d1017', border: '1px solid var(--border)', borderRadius: 4, color: '#fff' }}
               />
               <button className="button button-small button-quiet" disabled={uploadBusy}>
                 <Upload size={12} /> {uploadBusy ? '...' : 'Thêm tệp'}
@@ -3827,7 +4065,7 @@ function OrderDetail() {
           <div className="panel-heading">
             <div>
               <span className="eyebrow">PROJECT ROOM / TRAO ĐỔI TRỰC TIẾP</span>
-              <h2>Trao đổi cùng Đội ngũ Kỹ sư VanTanTheDEV</h2>
+              <h2>Trao đổi cùng Đội ngũ Kỹ sư VTD Studio</h2>
             </div>
             <MessageCircle size={16} />
           </div>
@@ -3843,9 +4081,9 @@ function OrderDetail() {
                       href={m.attachment_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#5bd7de', fontSize: 9, marginTop: 4 }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--accent)', fontSize: 12, marginTop: 4 }}
                     >
-                      <ExternalLink size={11} /> Xem tệp đính kèm
+                      <ExternalLink size={16} strokeWidth={1.5} /> Xem tệp đính kèm
                     </a>
                   )}
                   <small>{dateTime(m.created_at)}</small>
@@ -3869,7 +4107,7 @@ function OrderDetail() {
               value={attachmentUrl}
               onChange={e => setAttachmentUrl(e.target.value)}
               placeholder="Link tệp (tùy chọn)..."
-              style={{ maxWidth: 140 }}
+              className="message-attach-input"
               aria-label="Link đính kèm"
             />
             <button className="send-button" disabled={busy || !body.trim()} aria-label="Gửi tin nhắn">
@@ -4130,7 +4368,7 @@ function ProfilePage() {
       setCurPass('');
       setNewPass('');
       setPassMsg('Đổi mật khẩu thành công!');
-      flash('Đã cập nhật mật khẩu mới!');
+      flash('Đã cập nhật mật khẩu mới');
     } catch (e: any) {
       setPassMsg(`Lỗi: ${e.message}`);
     } finally {
@@ -4148,7 +4386,7 @@ function ProfilePage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 20 }}>
+      <div className="profile-grid">
         {/* Profile Info */}
         <form className="profile-form dash-panel" onSubmit={saveProfile}>
           <span className="eyebrow" style={{ display: 'block', marginBottom: 10 }}>
@@ -4161,7 +4399,7 @@ function ProfilePage() {
             <input value={user?.email || ''} disabled />
             <small>Email tài khoản không thể tự đổi.</small>
           </Field>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="two-col-grid">
             <Field label="Số điện thoại liên hệ">
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="0901234567" />
             </Field>
@@ -4265,7 +4503,7 @@ function AdminNav() {
     ['coupons', 'Coupons', Tag],
     ['reviews', 'Reviews', Star],
     ['inquiries', 'Inquiries', Mail],
-    ['settings', 'CMS Settings', Sparkles],
+    ['settings', 'CMS Settings', Layers],
     ['audit', 'Audit Logs', ShieldCheck]
   ];
 
@@ -4280,11 +4518,11 @@ function AdminNav() {
     <aside className="workspace-nav admin-nav">
       <Link className="workspace-brand" to="/admin">
         <span className="brand-mark">
-          <Code2 size={15} />
+          <Code2 size={16} strokeWidth={1.5} />
         </span>
-        STUDIO ADMIN
+        Studio Admin
       </Link>
-      <span className="workspace-nav-label">VANTANTHEDEV MANAGEMENT</span>
+      <span className="workspace-nav-label">Quản lý hệ thống</span>
       {links.map(([path, label, Icon]: any) => (
         <NavLink
           key={path}
@@ -4292,23 +4530,23 @@ function AdminNav() {
           to={`/admin${path ? `/${path}` : ''}`}
           className={({ isActive }) => `workspace-link ${isActive ? 'active' : ''}`}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Icon size={14} style={{ color: 'inherit' }} />
+          <span className="workspace-link-inner">
+            <Icon size={16} strokeWidth={1.5} />
             {label}
           </span>
-          <span>{path === 'orders' ? '↗' : ''}</span>
+          {path === 'orders' && <ArrowUpRight size={16} strokeWidth={1.5} />}
         </NavLink>
       ))}
 
       <Link className="workspace-link admin-back" to="/">
-        ← Mở trang chủ
+        Về trang chủ
       </Link>
 
       <div className="workspace-account">
         <div className="account-initial">{user?.name.slice(0, 1)}</div>
         <div>
           <b>{user?.name}</b>
-          <small>Chủ sở hữu studio</small>
+          <small>{user?.role === 'admin' ? 'Quản trị viên VTD Studio' : 'Thành viên VTD Studio'}</small>
         </div>
         <button onClick={logout} title="Đăng xuất">
           ↗
@@ -4350,21 +4588,21 @@ function AdminHome() {
     <div className="dashboard-content">
       <div className="dashboard-heading">
         <div>
-          <span className="eyebrow">STUDIO OPERATIONS / OVERVIEW</span>
+          <span className="eyebrow">Quản trị studio · Tổng quan</span>
           <h1>Bảng điều khiển kinh doanh</h1>
-          <p>Dữ liệu hợp nhất từ các đơn hàng, khách hàng và luồng thanh toán thực tế.</p>
+          <p>Dữ liệu hợp nhất từ các đơn hàng, khách hàng và luồng thanh toán.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <Link to="/admin/analytics" className="button button-quiet">
-            <BarChart3 size={15} /> Xem Analytics
+            <BarChart3 size={16} strokeWidth={1.5} /> Xem Analytics
           </Link>
           <Link to="/admin/orders" className="button button-bright">
-            Quản lý đơn hàng <ArrowUpRight size={15} />
+            Quản lý đơn hàng <ArrowUpRight size={16} strokeWidth={1.5} />
           </Link>
         </div>
       </div>
 
-      <div className="dash-metrics admin-metrics" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <div className="dash-metrics admin-metrics">
         <Metric
           label="Doanh thu thực nhận"
           value={money(m.revenue)}
@@ -4467,7 +4705,7 @@ function AdminOrders() {
         method: 'PATCH',
         body: JSON.stringify({ status })
       });
-      flash(`Đã cập nhật trạng thái đơn sang ${status}!`);
+      flash(`Đã cập nhật trạng thái đơn sang ${status}`);
       load();
     } catch (e: any) {
       setError(e.message);
@@ -4480,7 +4718,7 @@ function AdminOrders() {
         method: 'POST',
         body: '{}'
       });
-      flash('Đã xác nhận thanh toán thành công và kích hoạt dự án!');
+      flash('Đã xác nhận thanh toán và kích hoạt dự án');
       load();
     } catch (e: any) {
       setError(e.message);
@@ -4544,7 +4782,6 @@ function AdminOrders() {
           <div
             className="admin-order-row"
             key={o.id}
-            style={{ gridTemplateColumns: '1.2fr auto auto 140px 30px' }}
           >
             <div className="admin-order-main">
               <span>{o.order_number}</span>
@@ -4747,7 +4984,7 @@ function AdminCoupons() {
         })
       });
       setCode('');
-      flash('Đã tạo mã giảm giá mới!');
+      flash('Đã tạo mã giảm giá mới');
       load();
     } catch (e: any) {
       setErr(e.message);
@@ -4855,7 +5092,7 @@ function AdminCoupons() {
             {coupons.map(c => (
               <tr key={c.id}>
                 <td>
-                  <b style={{ color: '#b7a9ff', fontFamily: 'var(--mono)', fontSize: 12 }}>
+                  <b style={{ color: 'var(--accent)', fontFamily: 'var(--mono)', fontSize: 12 }}>
                     {c.code}
                   </b>
                 </td>
@@ -4918,7 +5155,7 @@ function AdminServices() {
         method: 'PATCH',
         body: JSON.stringify({ [key]: !s[key] })
       });
-      flash(`Đã cập nhật ${key} cho ${s.title}!`);
+      flash(`Đã cập nhật ${key} cho ${s.title}`);
       load();
     } catch (e: any) {
       setError(e.message);
@@ -4967,7 +5204,6 @@ function AdminServices() {
               type="button"
               className="text-button"
               onClick={() => editPrice(s)}
-              style={{ fontSize: 9, color: '#5bd7de' }}
             >
               Sửa giá
             </button>
@@ -5021,7 +5257,7 @@ function AdminReviews() {
         method: 'PATCH',
         body: JSON.stringify({ approved })
       });
-      flash(approved ? 'Đã duyệt công khai đánh giá!' : 'Đã ẩn đánh giá.');
+      flash(approved ? 'Đã duyệt công khai đánh giá' : 'Đã ẩn đánh giá');
       load();
     } catch (e: any) {
       setErr(e.message);
@@ -5176,7 +5412,7 @@ function AdminSettings() {
         method: 'PATCH',
         body: JSON.stringify(settings)
       });
-      flash('Đã lưu cấu hình website thành công!');
+      flash('Đã lưu cấu hình website');
       setMsg('Đã lưu cài đặt website.');
     } catch (e: any) {
       setMsg(`Lỗi: ${e.message}`);
@@ -5241,7 +5477,7 @@ function AdminSettings() {
               <input
                 value={settings.vietqr_name || ''}
                 onChange={e => change('vietqr_name', e.target.value)}
-                placeholder="NGUYEN VAN TAN"
+                placeholder="VTD STUDIO"
               />
             </Field>
             <div style={{ marginTop: 14 }}>
@@ -5330,14 +5566,14 @@ function Portfolio() {
   return (
     <main className="page-main">
       <div className="page-hero compact">
-        <span className="eyebrow">PORTFOLIO / CASE STUDIES & LAB NOTES</span>
+        <span className="eyebrow">Sản phẩm tiêu biểu · Case studies</span>
         <h1>
           Thiết kế & Lập trình<br />
-          <span className="muted-heading">xoay quanh bài toán thực tế.</span>
+          <span className="muted-heading">xoay quanh bài toán thực tế</span>
         </h1>
         <p>
-          Các case study dưới đây minh họa cách tiếp cận kiến trúc, hiệu năng và trải nghiệm
-          sản phẩm do Đội ngũ Kỹ sư VanTanTheDEV triển khai dưới sự định hướng kiến trúc của CEO Nguyễn Văn Tấn.
+          Các dự án mẫu minh họa cách đội ngũ kỹ sư VTD Studio thiết kế kiến trúc, tối ưu hiệu năng
+          và trải nghiệm người dùng cho doanh nghiệp.
         </p>
       </div>
 
@@ -5345,17 +5581,17 @@ function Portfolio() {
         <article className="portfolio-card">
           <div className="portfolio-visual pv-commerce">
             <div className="pv-top">
-              <span>CASE STUDY / 01</span>
-              <span>COMMERCE & VIETQR</span>
+              <span>Case study 1</span>
+              <span>Commerce & VietQR</span>
             </div>
             <div className="pv-body">
               <div className="pv-copy">
-                <small>VIETNAMESE CRAFT CERAMICS</small>
+                <small>Thương mại điện tử</small>
                 <b>
                   Gốm Sứ Việt:<br />
-                  Bán lẻ & Xuất khẩu.
+                  Bán lẻ & Xuất khẩu
                 </b>
-                <span>Xem kiến trúc ↗</span>
+                <span>Xem kiến trúc</span>
               </div>
               <div className="pv-object">
                 <i />
@@ -5365,11 +5601,11 @@ function Portfolio() {
             </div>
           </div>
           <div className="portfolio-meta">
-            <span>E-COMMERCE & THANH TOÁN TỰ ĐỘNG</span>
+            <span>E-commerce & Thanh toán tự động</span>
             <h3>Cửa hàng trực tuyến tối ưu chuyển đổi di động</h3>
             <p>
               Tích hợp thanh toán quét mã VietQR tự động, quản lý kho theo biến thể men và tối ưu
-              tốc độ tải trang dưới 1.1s trên mạng di động 4G.
+              trải nghiệm đặt hàng mượt trên mạng di động.
             </p>
             <div>
               <span>React</span>
@@ -5383,8 +5619,8 @@ function Portfolio() {
         <article className="portfolio-card">
           <div className="portfolio-visual pv-saas">
             <div className="pv-top">
-              <span>CASE STUDY / 02</span>
-              <span>B2B SAAS PLATFORM</span>
+              <span>Case study 2</span>
+              <span>B2B SaaS Platform</span>
             </div>
             <div className="pv-saas-main">
               <div className="pv-saas-side">
@@ -5396,22 +5632,22 @@ function Portfolio() {
                 <i />
               </div>
               <div className="pv-saas-panel">
-                <small>WORKFLOW AUTOMATION ENGINE</small>
-                <b>Quy trình phê duyệt thông suốt.</b>
+                <small>Workflow automation</small>
+                <b>Quy trình phê duyệt đa chi nhánh</b>
                 <div className="pv-task">
-                  <i /> Kiểm toán dữ liệu tự động <span>HOÀN TẤT</span>
+                  <i /> Kiểm toán dữ liệu tự động <span>Hoàn tất</span>
                 </div>
                 <div className="pv-task">
-                  <i /> Phân quyền RBAC đa chi nhánh <span>ĐANG CHẠY</span>
+                  <i /> Phân quyền RBAC nhiều cấp <span>Đang chạy</span>
                 </div>
                 <div className="pv-task">
-                  <i /> Xuất báo cáo tài chính PDF <span>SẴN SÀNG</span>
+                  <i /> Xuất báo cáo tài chính PDF <span>Sẵn sàng</span>
                 </div>
               </div>
             </div>
           </div>
           <div className="portfolio-meta">
-            <span>SẢN PHẨM SAAS QUẢN TRỊ NỘI BỘ</span>
+            <span>Sản phẩm SaaS quản trị nội bộ</span>
             <h3>Hệ thống điều phối nghiệp vụ doanh nghiệp</h3>
             <p>
               Kiến trúc Multi-tenant bảo mật, phân quyền nhiều cấp và xử lý hàng đợi tác vụ nền
@@ -5429,18 +5665,18 @@ function Portfolio() {
         <article className="portfolio-card">
           <div className="portfolio-visual pv-mobile">
             <div className="pv-top">
-              <span>CASE STUDY / 03</span>
-              <span>CROSS-PLATFORM MOBILE</span>
+              <span>Case study 3</span>
+              <span>Cross-platform mobile</span>
             </div>
             <div className="phone-concept">
               <div className="phone-top">
                 <span>9:41</span>
                 <i />
               </div>
-              <small>OUTDOOR EXPLORATION</small>
+              <small>Outdoor route</small>
               <b>
                 Track your<br />
-                expedition.
+                expedition
               </b>
               <div className="phone-map">
                 <i />
@@ -5448,12 +5684,12 @@ function Portfolio() {
                 <span />
               </div>
               <div className="phone-action">
-                Khám phá lộ trình <ArrowUpRight size={12} />
+                Khám phá lộ trình <ArrowUpRight size={14} strokeWidth={1.5} />
               </div>
             </div>
           </div>
           <div className="portfolio-meta">
-            <span>ỨNG DỤNG DI ĐỘNG FLUTTER</span>
+            <span>Ứng dụng di động Flutter</span>
             <h3>Trải nghiệm hành trình dã ngoại ngoại ô</h3>
             <p>
               Hỗ trợ bản đồ ngoại tuyến, đồng bộ GPS thời gian thực và quản lý tài nguyên pin tối ưu
@@ -5469,27 +5705,27 @@ function Portfolio() {
         </article>
 
         <article className="portfolio-card">
-          <div className="portfolio-visual pv-saas" style={{ background: 'radial-gradient(ellipse at 70% 45%, #1e3a47, #132228 54%, #0d1417)' }}>
+          <div className="portfolio-visual pv-saas pv-telemetry">
             <div className="pv-top">
-              <span>CASE STUDY / 04</span>
-              <span>REAL-TIME ANALYTICS</span>
+              <span>Case study 4</span>
+              <span>Real-time analytics</span>
             </div>
             <div className="pv-saas-main">
               <div className="pv-saas-panel" style={{ width: '100%' }}>
-                <small>FINANCIAL METRICS STREAM</small>
-                <b>Chỉ số KPI thời gian thực.</b>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 12 }}>
-                  <div style={{ background: '#121e24', padding: 8, borderRadius: 4 }}>
-                    <small style={{ fontSize: 7, color: '#688997' }}>GIAO DỊCH / GIÂY</small>
-                    <b style={{ fontSize: 13, color: '#5bd7de' }}>1,420 TPS</b>
+                <small>Financial metrics stream</small>
+                <b>Chỉ số KPI thời gian thực</b>
+                <div className="pv-kpi-row">
+                  <div className="pv-kpi-cell">
+                    <small>Giao dịch / giây</small>
+                    <b>1,420 TPS</b>
                   </div>
-                  <div style={{ background: '#121e24', padding: 8, borderRadius: 4 }}>
-                    <small style={{ fontSize: 7, color: '#688997' }}>ĐỘ TRỄ TRUNG BÌNH</small>
-                    <b style={{ fontSize: 13, color: '#60d3a2' }}>42ms</b>
+                  <div className="pv-kpi-cell">
+                    <small>Độ trễ trung bình</small>
+                    <b className="is-positive">42 ms</b>
                   </div>
-                  <div style={{ background: '#121e24', padding: 8, borderRadius: 4 }}>
-                    <small style={{ fontSize: 7, color: '#688997' }}>UPTIME SLA</small>
-                    <b style={{ fontSize: 13, color: '#a08cff' }}>99.98%</b>
+                  <div className="pv-kpi-cell">
+                    <small>Uptime SLA</small>
+                    <b className="is-accent">99.98%</b>
                   </div>
                 </div>
               </div>
@@ -5521,13 +5757,13 @@ function Portfolio() {
       </div>
 
       <div className="detail-bottom">
-        <span className="eyebrow">BẠN CÓ MỘT BÀI TOÁN TƯƠNG TỰ?</span>
+        <span className="eyebrow">Trao đổi giải pháp</span>
         <h2>
-          Hãy kể tôi nghe<br />
-          <span className="muted-heading">về giải pháp bạn đang tìm kiếm.</span>
+          Hãy mô tả bài toán<br />
+          <span className="muted-heading">về sản phẩm bạn đang tìm kiếm</span>
         </h2>
         <Link to="/custom-project" className="button button-bright">
-          Mô tả dự án ngay <ArrowUpRight size={15} />
+          Mô tả dự án <ArrowUpRight size={16} strokeWidth={1.5} />
         </Link>
       </div>
     </main>
@@ -5539,66 +5775,64 @@ function About() {
     <main className="page-main">
       <div className="about-hero">
         <div>
-          <span className="eyebrow">ĐỘI NGŨ & CƠ CẤU TỔ CHỨC</span>
+          <span className="eyebrow">Đội ngũ & Cơ cấu tổ chức</span>
           <h1>
             Đội ngũ Kỹ sư &<br />
-            Ban Vận hành <span className="text-gradient">VanTanTheDEV.</span>
+            Ban Vận hành <span className="hero-subline">VTD Studio</span>
           </h1>
           <p className="about-lede">
-            VanTanTheDEV tập hợp đội ngũ kỹ sư phần mềm tài năng, chuyên sâu về kiến trúc Web, Mobile và Hạ tầng Cloud.
-            Được sáng lập và điều hành bởi Nguyễn Văn Tấn (Sáng lập, CEO & Giám đốc Vận hành - COO),
-            chúng tôi mang đến dịch vụ phát triển phần mềm chuẩn mực thương mại, minh bạch và toàn diện cho doanh nghiệp.
+            VanTanTheDEV Studio (VTD Studio) tập hợp đội ngũ kỹ sư chuyên sâu về kiến trúc Web, Mobile và Hạ tầng Cloud.
+            Chúng tôi triển khai phần mềm chuẩn mực thương mại, minh bạch phạm vi và bàn giao toàn bộ mã nguồn cho doanh nghiệp.
           </p>
-          <div style={{ display: 'flex', gap: 12 }}>
+          <div className="about-hero-actions">
             <Link to="/custom-project" className="button button-bright">
-              Gửi yêu cầu tới Đội ngũ Kỹ sư <ArrowUpRight size={15} />
+              Gửi yêu cầu tới Đội ngũ Kỹ sư <ArrowUpRight size={16} strokeWidth={1.5} />
             </Link>
             <Link to="/contact" className="button button-quiet">
-              Liên hệ Đội ngũ Hỗ trợ <Mail size={14} />
+              Liên hệ Đội ngũ Hỗ trợ <Mail size={16} strokeWidth={1.5} />
             </Link>
           </div>
         </div>
         <div className="about-monogram">
-          <span>VT</span>
+          <span>VTD</span>
           <i>·</i>
-          <span>DEV</span>
+          <span>STUDIO</span>
           <small>
-            ENGINEERED BY SQUADS<br />
-            DIRECTED BY FOUNDER & COO
+            VanTanTheDEV Studio
           </small>
         </div>
       </div>
 
       {/* Organizational Structure */}
-      <section style={{ marginTop: 20, marginBottom: 36 }}>
+      <section className="about-org-section">
         <span className="eyebrow" style={{ display: 'block', marginBottom: 12 }}>
-          <Users size={14} style={{ verticalAlign: -2 }} /> CƠ CẤU TỔ CHỨC & VAI TRÒ CHUYÊN TRÁCH
+          Cơ cấu tổ chức & Vai trò chuyên trách
         </span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
-          <div style={{ padding: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)' }}>
-            <span className="eyebrow" style={{ color: '#c4b5fd' }}>BAN ĐIỀU HÀNH & KIẾN TRÚC</span>
-            <h3 style={{ fontSize: 16, margin: '8px 0 4px', color: '#f1f5f9' }}>Nguyễn Văn Tấn</h3>
-            <small style={{ color: '#94a3b8', display: 'block', marginBottom: 10 }}>Sáng lập, CEO & Giám đốc Vận hành (COO)</small>
-            <p style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.6, margin: 0 }}>
-              Định hướng chiến lược công nghệ, phê duyệt kiến trúc kỹ thuật và kiểm soát chất lượng sản phẩm bàn giao, đảm bảo từng dòng mã nguồn đạt tiêu chuẩn tối ưu cao nhất.
+        <div className="about-org-grid">
+          <div className="about-org-card">
+            <span className="eyebrow">Kiến trúc & Giải pháp</span>
+            <h3>Architecture Board</h3>
+            <small>System Architecture, Security &amp; QA Lead</small>
+            <p>
+              Định hướng giải pháp công nghệ, thiết kế kiến trúc hệ thống và kiểm duyệt tiêu chuẩn chất lượng sản phẩm bàn giao.
             </p>
           </div>
 
-          <div style={{ padding: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)' }}>
-            <span className="eyebrow" style={{ color: '#5bd7de' }}>ĐỘI NGŨ KỸ SƯ PHẦN MỀM</span>
-            <h3 style={{ fontSize: 16, margin: '8px 0 4px', color: '#f1f5f9' }}>Engineering Squad</h3>
-            <small style={{ color: '#94a3b8', display: 'block', marginBottom: 10 }}>Frontend, Backend & Full-Stack Engineers</small>
-            <p style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.6, margin: 0 }}>
-              Lập trình trực tiếp, xây dựng API hiệu năng cao, tối ưu cơ sở dữ liệu và tích hợp các giải pháp thanh toán VietQR tự động, đảm bảo tốc độ tải trang Lighthouse 95+.
+          <div className="about-org-card">
+            <span className="eyebrow">Đội ngũ kỹ sư phần mềm</span>
+            <h3>Engineering Squad</h3>
+            <small>Frontend, Backend & Full-Stack Engineers</small>
+            <p>
+              Lập trình trực tiếp, xây dựng API ổn định, tối ưu cơ sở dữ liệu và tích hợp thanh toán VietQR theo chuẩn Core Web Vitals.
             </p>
           </div>
 
-          <div style={{ padding: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)' }}>
-            <span className="eyebrow" style={{ color: '#a7f3d0' }}>TƯ VẤN & CHĂM SÓC KHÁCH HÀNG</span>
-            <h3 style={{ fontSize: 16, margin: '8px 0 4px', color: '#f1f5f9' }}>Customer Support Team</h3>
-            <small style={{ color: '#94a3b8', display: 'block', marginBottom: 10 }}>Chuyên viên Kỹ thuật & Hỗ trợ Khách hàng</small>
-            <p style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.6, margin: 0 }}>
-              Đầu mối tiếp nhận yêu cầu 24/7, phản hồi trong 2-4 giờ, hướng dẫn khách hàng trong suốt quá trình triển khai và hỗ trợ bảo hành kỹ thuật sau khi bàn giao.
+          <div className="about-org-card">
+            <span className="eyebrow">Tư vấn & Hỗ trợ khách hàng</span>
+            <h3>Customer Support Team</h3>
+            <small>Chuyên viên Kỹ thuật & Hỗ trợ Khách hàng</small>
+            <p>
+              Đầu mối tiếp nhận yêu cầu, điều phối trao đổi trong suốt quá trình phát triển và bảo hành kỹ thuật sau bàn giao.
             </p>
           </div>
         </div>
@@ -5606,50 +5840,49 @@ function About() {
 
       <section className="about-values">
         <div>
-          <span className="eyebrow">TRIẾT LÝ KỸ THUẬT</span>
+          <span className="eyebrow">Triết lý kỹ thuật</span>
           <h2>
             Sản phẩm tốt không phải là<br />
-            <span className="muted-heading">nhồi nhét nhiều tính năng thừa.</span>
+            <span className="muted-heading">nhồi nhét nhiều tính năng thừa</span>
           </h2>
         </div>
         <div className="values-copy">
           <p>
-            Phần mềm xuất sắc đến từ sự phối hợp nhịp nhàng giữa đội ngũ kỹ sư thực thi tài năng và quy trình
-            kiểm soát chất lượng nghiêm ngặt từ Ban Vận hành. Chúng tôi ưu tiên trao đổi thẳng thắn về tính khả thi,
-            lựa chọn công nghệ bền vững thay vì chạy theo trào lưu, và bàn giao để bạn toàn quyền làm chủ mã nguồn.
+            Phần mềm tốt đến từ sự phối hợp chặt chẽ giữa đội ngũ kỹ sư thực thi và quy trình kiểm soát chất lượng rõ ràng.
+            Chúng tôi trao đổi thẳng thắn về tính khả thi, lựa chọn công nghệ phù hợp và bàn giao đầy đủ mã nguồn để bạn chủ động phát triển tiếp.
           </p>
           <div className="value-list">
             <div>
-              <b>01</b>
+              <b>1</b>
               <span>
-                <strong>Hiểu bài toán trước khi gõ phím</strong>
+                <strong>Hiểu bài toán trước khi lập trình</strong>
                 <small>Mục tiêu kinh doanh và người dùng cuối định hướng mọi quyết định kiến trúc.</small>
               </span>
             </div>
             <div>
-              <b>02</b>
+              <b>2</b>
               <span>
-                <strong>Đội ngũ kỹ sư chuyên trách từng phân hệ</strong>
-                <small>Mỗi module được phụ trách bởi kỹ sư chuyên sâu, đảm bảo chất lượng kỹ thuật cao nhất.</small>
+                <strong>Kỹ sư chuyên trách từng phân hệ</strong>
+                <small>Mỗi module được thiết kế và kiểm thử nhất quán theo tiêu chuẩn kỹ thuật chung.</small>
               </span>
             </div>
             <div>
-              <b>03</b>
+              <b>3</b>
               <span>
-                <strong>Bàn giao để bạn tự chủ 100%</strong>
-                <small>Mã nguồn sạch, có tài liệu và hướng dẫn vận hành chi tiết đi kèm.</small>
+                <strong>Bàn giao để bạn tự chủ vận hành</strong>
+                <small>Mã nguồn sạch, có tài liệu và hướng dẫn triển khai đi kèm.</small>
               </span>
             </div>
             <div>
-              <b>04</b>
+              <b>4</b>
               <span>
                 <strong>Bảo mật & Tối ưu hiệu năng từ gốc</strong>
-                <small>Áp dụng nguyên tắc OWASP và chuẩn Core Web Vitals ngay từ ngày đầu tiên.</small>
+                <small>Áp dụng nguyên tắc OWASP và chuẩn Core Web Vitals ngay từ đầu.</small>
               </span>
             </div>
           </div>
           <span className="eyebrow about-owner">
-            VANTANTHEDEV SOFTWARE STUDIO · ĐỘI NGŨ KỸ SƯ CHUYÊN NGHIỆP · GIÁM SÁT BỞI CEO NGUYỄN VĂN TẤN
+            VanTanTheDEV Studio · VTD Studio Engineering
           </span>
         </div>
       </section>
@@ -5732,10 +5965,10 @@ function Technologies() {
   return (
     <main className="page-main">
       <div className="page-hero compact">
-        <span className="eyebrow">TECHNOLOGY STACK / CHỌN ĐÚNG CÔNG CỤ</span>
+        <span className="eyebrow">Công nghệ sử dụng · Lựa chọn kỹ thuật</span>
         <h1>
           Công nghệ phục vụ<br />
-          <span className="muted-heading">mục tiêu của sản phẩm.</span>
+          <span className="muted-heading">mục tiêu của sản phẩm</span>
         </h1>
         <p>
           Không có một công nghệ thần thánh cho mọi bài toán. Lựa chọn kỹ thuật luôn dựa trên
@@ -5775,7 +6008,7 @@ function Technologies() {
         <p>
           <b>Công nghệ là phương tiện, giá trị thực tế của sản phẩm mới là đích đến.</b>
           <br />
-          Tôi sẽ cùng bạn lựa chọn bộ công cụ phù hợp nhất sau khi hiểu rõ hạ tầng và nguồn lực vận hành của bạn.
+          VTD Studio sẽ cùng bạn lựa chọn bộ công cụ phù hợp nhất sau khi hiểu rõ hạ tầng và nguồn lực vận hành của bạn.
         </p>
         <Link to="/contact">
           Thảo luận kỹ thuật cùng Đội ngũ Kỹ sư & Tư vấn <ArrowRight size={15} />
@@ -5792,15 +6025,15 @@ function FAQ() {
       [
         [
           'Giá các gói dịch vụ trên website đã là giá cuối cùng chưa?',
-          'Giá hiển thị là mức đầu tư trọn gói cho phạm vi tính năng tiêu chuẩn được liệt kê. Sau khi bạn gửi yêu cầu cụ thể, tôi sẽ rà soát và gửi bản xác nhận phạm vi chi tiết. Nếu không phát sinh tính năng ngoài gói, chi phí cam kết sẽ không đổi.'
+          'Giá hiển thị là mức đầu tư trọn gói cho phạm vi tính năng tiêu chuẩn được liệt kê. Sau khi bạn gửi yêu cầu cụ thể, đội ngũ VTD Studio sẽ rà soát và gửi bản xác nhận phạm vi chi tiết. Nếu không phát sinh tính năng ngoài gói, chi phí cam kết sẽ không đổi.'
         ],
         [
           'Có những khoản chi phí nào phát sinh thêm không?',
-          'Tuyệt đối không có chi phí ẩn. Chỉ khi bạn yêu cầu bổ sung các tính năng ngoài thỏa thuận ban đầu, phần phát sinh mới được báo giá và bạn đồng ý trước khi tôi thực hiện.'
+          'Tuyệt đối không có chi phí ẩn. Chỉ khi bạn yêu cầu bổ sung các tính năng ngoài thỏa thuận ban đầu, phần phát sinh mới được báo giá và bạn xác nhận trước khi đội ngũ thực hiện.'
         ],
         [
           'Tôi chưa biết nên chọn gói dịch vụ nào?',
-          'Bạn chỉ cần chọn gói gần nhất hoặc sử dụng trang "Ước tính dự án riêng" / gửi tin nhắn tại trang Liên hệ. Tôi sẽ tư vấn phương án tiết kiệm và hiệu quả nhất cho bạn.'
+          'Bạn chỉ cần chọn gói gần nhất hoặc sử dụng trang "Ước tính dự án riêng" / gửi tin nhắn tại trang Liên hệ. Đội ngũ kỹ thuật sẽ tư vấn phương án tiết kiệm và hiệu quả nhất cho bạn.'
         ]
       ]
     ],
@@ -5834,7 +6067,7 @@ function FAQ() {
         ],
         [
           'Chính sách bảo hành sau bàn giao như thế nào?',
-          'Mỗi dự án đều có thời gian bảo hành kỹ thuật 30 - 60 ngày. Trong thời gian này, mọi lỗi kỹ thuật phát sinh trong phạm vi đã bàn giao đều được tôi sửa chữa miễn phí.'
+          'Mỗi dự án đều có thời gian bảo hành kỹ thuật 30 - 60 ngày. Trong thời gian này, mọi lỗi kỹ thuật phát sinh trong phạm vi đã bàn giao đều được VTD Studio khắc phục miễn phí.'
         ]
       ]
     ],
@@ -5856,14 +6089,14 @@ function FAQ() {
   return (
     <main className="page-main">
       <div className="page-hero compact">
-        <span className="eyebrow">CÂU HỎI THƯỜNG GẶP / FAQ</span>
+        <span className="eyebrow">Câu hỏi thường gặp</span>
         <h1>
           Rõ ràng & Minh bạch<br />
-          <span className="muted-heading">từ trước khi bạn quyết định.</span>
+          <span className="muted-heading">trước khi bạn quyết định</span>
         </h1>
         <p>
           Dưới đây là những câu hỏi phổ biến nhất về cách thức làm việc, thanh toán và bảo hành
-          tại VanTanTheDEV.
+          tại VanTanTheDEV Studio (VTD Studio).
         </p>
       </div>
 
@@ -5931,7 +6164,7 @@ function Contact() {
       });
       trackEvent('contact_submit', { projectType: form.projectType });
       setSent(true);
-      flash('Đã gửi yêu cầu thành công!');
+      flash('Đã gửi yêu cầu thành công');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -5943,11 +6176,11 @@ function Contact() {
     <main className="page-main">
       <div className="contact-layout">
         <div className="contact-intro">
-          <span className="eyebrow">CONTACT / BẮT ĐẦU DỰ ÁN</span>
+          <span className="eyebrow">Liên hệ · Bắt đầu dự án</span>
           <h1>
             Mọi sản phẩm tốt<br />
             bắt đầu từ<br />
-            <span className="text-gradient">một cuộc trò chuyện.</span>
+            <span className="hero-subline">một cuộc trao đổi thẳng thắn</span>
           </h1>
           <p>
             Chưa cần bạn phải có bản đặc tả kỹ thuật chi tiết. Hãy chia sẻ về vấn đề bạn đang
@@ -5956,15 +6189,15 @@ function Contact() {
           <div className="contact-meta">
             <div>
               <span>ĐỘI NGŨ PHỤ TRÁCH</span>
-              <b>Kỹ sư Dự án & CSKH VanTanTheDEV</b>
+              <b>Kỹ sư Dự án & CSKH VTD Studio</b>
             </div>
             <div>
-              <span>GIÁM SÁT VẬN HÀNH</span>
-              <b>Nguyễn Văn Tấn (CEO & COO)</b>
+              <span>QUẢN LÝ CHẤT LƯỢNG</span>
+              <b>Ban Kỹ thuật & Vận hành VTD Studio</b>
             </div>
             <div>
               <span>EMAIL TRỰC TIẾP</span>
-              <b>{settings.contact_email || 'contact@vantanthedev.com'}</b>
+              <b>{settings.contact_email || 'contact@vtdstudio.vn'}</b>
             </div>
             <div>
               <span>HOTLINE / ZALO</span>
@@ -5993,7 +6226,7 @@ function Contact() {
               <span className="eyebrow">YÊU CẦU ĐÃ ĐƯỢC TIẾP NHẬN</span>
               <h2>Cảm ơn bạn đã gửi thông tin.</h2>
               <p>
-                Đội ngũ kỹ thuật VanTanTheDEV đã tiếp nhận yêu cầu của bạn và sẽ phản hồi chi tiết qua địa chỉ
+                Đội ngũ kỹ thuật VTD Studio đã tiếp nhận yêu cầu của bạn và sẽ phản hồi chi tiết qua địa chỉ
                 email hoặc số điện thoại bạn đã cung cấp.
               </p>
               <Link to="/" className="text-link" style={{ marginTop: 14 }}>
@@ -6049,7 +6282,7 @@ function Contact() {
                     <input
                       value={form.budget}
                       onChange={e => set('budget', e.target.value)}
-                      placeholder="Ví dụ: 15.000.000đ - 25.000.000đ"
+                      placeholder="Ví dụ: 20.000.000đ - 35.000.000đ"
                     />
                   </Field>
                   <Field label="Mô tả bài toán của bạn" required wide>
@@ -6074,7 +6307,7 @@ function Contact() {
                     <Check size={12} />
                   </span>
                   <span>
-                    Tôi đồng ý để VanTanTheDEV sử dụng thông tin này nhằm phản hồi và tư vấn theo{' '}
+                    Tôi đồng ý để VTD Studio sử dụng thông tin này nhằm phản hồi và tư vấn theo{' '}
                     <Link to="/privacy">Chính sách quyền riêng tư</Link>.
                   </span>
                 </label>
@@ -6102,7 +6335,7 @@ function Legal({ title }: { title: string }) {
   return (
     <main className="page-main legal-main">
       <div className="page-hero compact">
-        <span className="eyebrow">QUY CHUẨN THƯƠNG MẠI & PHÁP LÝ / VANTANTHEDEV</span>
+        <span className="eyebrow">QUY CHUẨN THƯƠNG MẠI &amp; PHÁP LÝ / VANTANTHEDEV STUDIO</span>
         <h1>{title}</h1>
         <p>Cam kết minh bạch về quyền lợi khách hàng, sở hữu trí tuệ và chính sách thanh toán.</p>
       </div>
@@ -6113,13 +6346,13 @@ function Legal({ title }: { title: string }) {
           <>
             <h2>1. Thu thập và Xử lý dữ liệu</h2>
             <p>
-              VanTanTheDEV chỉ thu thập các thông tin tối thiểu cần thiết để phục vụ trao đổi,
+              VTD Studio chỉ thu thập các thông tin tối thiểu cần thiết để phục vụ trao đổi,
               xây dựng và triển khai dự án (Họ tên, Email, Số điện thoại, Tên công ty, Yêu cầu chức năng).
             </p>
             <h2>2. Bảo mật thông tin dự án (NDA)</h2>
             <p>
               Mọi ý tưởng kinh doanh, mã nguồn, dữ liệu khách hàng và tài liệu dự án được cam kết
-              bảo mật 100%. VanTanTheDEV không bao giờ tiết lộ hoặc thương mại hóa tài sản của khách hàng.
+              bảo mật 100%. VTD Studio không bao giờ tiết lộ hoặc thương mại hóa tài sản của khách hàng.
             </p>
             <h2>3. Quyền của khách hàng</h2>
             <p>
@@ -6131,7 +6364,7 @@ function Legal({ title }: { title: string }) {
           <>
             <h2>1. Điều kiện hoàn tiền</h2>
             <p>
-              Nếu trong vòng 03 ngày làm việc kể từ khi ký hợp đồng mà phía VanTanTheDEV không thể
+              Nếu trong vòng 03 ngày làm việc kể từ khi ký hợp đồng mà phía VTD Studio không thể
               khởi động dự án theo đúng cam kết thời gian, khách hàng được hoàn lại 100% chi phí đặt cọc.
             </p>
             <h2>2. Tạm dừng hoặc hủy dự án</h2>
@@ -6170,7 +6403,7 @@ function Legal({ title }: { title: string }) {
       </article>
 
       <div className="legal-foot">
-        <span>VanTanTheDEV Software Studio · Đội Ngũ Kỹ Sư Chuyên Nghiệp · Nguyễn Văn Tấn (CEO & COO)</span>
+        <span>VanTanTheDEV Studio (VTD Studio) · Đội Ngũ Kỹ Sư &amp; Giải Pháp Phần Mềm</span>
         <Link to="/contact">
           Trao đổi chi tiết <ArrowRight size={14} />
         </Link>
@@ -6182,14 +6415,14 @@ function Legal({ title }: { title: string }) {
 function NotFound() {
   return (
     <main className="not-found">
-      <span>404 / ROUTE NOT FOUND</span>
+      <span>404 · Không tìm thấy trang</span>
       <h1>
         Trang này<br />
-        chưa tồn tại.
+        chưa tồn tại
       </h1>
       <p>Đường dẫn bạn tìm kiếm có thể đã thay đổi hoặc đang được bảo trì.</p>
       <Link to="/" className="button button-bright">
-        Quay về trang chủ <ArrowRight size={15} />
+        Quay về trang chủ <ArrowRight size={16} strokeWidth={1.5} />
       </Link>
     </main>
   );
@@ -6387,7 +6620,7 @@ function VietQrModal({
   onClose: () => void;
 }) {
   const { flash } = useApp();
-  const qrUrl = generateVietQrUrl('MB', '0987654321', amount, orderNumber, 'NGUYEN VAN TAN');
+  const qrUrl = generateVietQrUrl('MB', '0987654321', amount, orderNumber, 'VTD STUDIO');
 
   return (
     <div className="vietqr-overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
@@ -6420,7 +6653,7 @@ function VietQrModal({
                   className="copy-pill"
                   onClick={() => {
                     navigator.clipboard.writeText('0987654321');
-                    flash('Đã sao chép STK!');
+                    flash('Đã sao chép STK');
                   }}
                 >
                   Sao chép
@@ -6429,18 +6662,18 @@ function VietQrModal({
             </div>
             <div className="bank-row">
               <span>Chủ tài khoản:</span>
-              <b>NGUYEN VAN TAN</b>
+              <b>VTD STUDIO</b>
             </div>
             <div className="bank-row">
               <span>Số tiền:</span>
               <div>
-                <b style={{ color: '#60d3a2' }}>{money(amount)}</b>
+                <b style={{ color: 'var(--positive)' }}>{money(amount)}</b>
                 <button
                   type="button"
                   className="copy-pill"
                   onClick={() => {
                     navigator.clipboard.writeText(String(amount));
-                    flash('Đã sao chép số tiền!');
+                    flash('Đã sao chép số tiền');
                   }}
                 >
                   Sao chép
@@ -6450,13 +6683,13 @@ function VietQrModal({
             <div className="bank-row">
               <span>Nội dung chuyển:</span>
               <div>
-                <b style={{ color: '#a08cff' }}>{orderNumber}</b>
+                <b style={{ color: 'var(--accent)' }}>{orderNumber}</b>
                 <button
                   type="button"
                   className="copy-pill"
                   onClick={() => {
                     navigator.clipboard.writeText(orderNumber);
-                    flash('Đã sao chép nội dung!');
+                    flash('Đã sao chép nội dung');
                   }}
                 >
                   Sao chép
@@ -6509,13 +6742,13 @@ function InvoiceModal({ order, onClose }: { order: Order; onClose: () => void })
         <div className="inv-top">
           <div>
             <div className="inv-brand">
-              VanTanThe<span>DEV</span>
+              VanTanThe<span>DEV Studio</span>
             </div>
             <p className="inv-seller">
-              Đơn vị cung cấp: <b>VanTanTheDEV Software Studio</b><br />
-              Đại diện: <b>Nguyễn Văn Tấn</b> (Sáng lập, CEO & Giám đốc Vận hành)<br />
-              Email: contact@vantanthedev.com · Hotline: +84 901 234 567<br />
-              Dịch vụ phần mềm thương mại & giải pháp công nghệ số
+              Đơn vị cung cấp: <b>VanTanTheDEV Studio (VTD Studio)</b><br />
+              Bộ phận triển khai: <b>Đội ngũ Kỹ sư &amp; Vận hành VTD Studio</b><br />
+              Email: contact@vtdstudio.vn · Hotline: +84 901 234 567<br />
+              Dịch vụ phần mềm thương mại &amp; giải pháp công nghệ số
             </p>
           </div>
           <div style={{ textAlign: 'right' }}>
@@ -6638,12 +6871,12 @@ function InvoiceModal({ order, onClose }: { order: Order; onClose: () => void })
             </p>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <span>ĐẠI DIỆN BAN ĐIỀU HÀNH & VẬN HÀNH:</span>
+            <span>ĐẠI DIỆN BÊN CUNG CẤP DỊCH VỤ:</span>
             <div style={{ marginTop: 12, color: '#4f46e5', fontWeight: 800, letterSpacing: 1, fontFamily: 'var(--display)' }}>
               [ĐÃ XÁC THỰC ĐIỆN TỬ]
             </div>
-            <b>NGUYỄN VĂN TẤN</b>
-            <div style={{ fontSize: 10, color: '#6b7280', marginTop: 2 }}>Sáng lập, CEO & Giám đốc Vận hành (COO)</div>
+            <b>VTD STUDIO</b>
+            <div style={{ fontSize: 10, color: '#6b7280', marginTop: 2 }}>VanTanTheDEV Studio · Bộ phận Bảo đảm Chất lượng</div>
           </div>
         </div>
       </div>

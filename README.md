@@ -1,6 +1,6 @@
-# VanTanTheDEV — Commercial Software Booking & Delivery Platform
+# VanTanTheDEV Studio (VTD Studio) — Commercial Software Booking & Delivery Platform
 
-Nền tảng thương mại dịch vụ phát triển phần mềm, đặt hàng dự án theo mốc, thanh toán VietQR tự động, theo dõi tiến độ thời gian thực và hệ thống phân tích truy cập (Web Analytics) tích hợp sẵn — được xây dựng và vận hành bởi **VanTanTheDEV Software Studio** (Sáng lập & Điều hành: **Nguyễn Văn Tấn**).
+Nền tảng thương mại dịch vụ phát triển phần mềm, đặt hàng dự án theo mốc, thanh toán VietQR tự động, theo dõi tiến độ thời gian thực và hệ thống phân tích truy cập (Web Analytics) tích hợp sẵn — được xây dựng và vận hành bởi **VanTanTheDEV Studio (VTD Studio)**.
 
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
@@ -28,7 +28,7 @@ Nền tảng thương mại dịch vụ phát triển phần mềm, đặt hàng
 
 ## Tổng quan & Điểm nổi bật
 
-VanTanTheDEV Platform là hệ thống **Commercial Service Marketplace & Client Delivery Portal** hoàn chỉnh, phục vụ toàn bộ vòng đời dự án phần mềm: từ khám phá dịch vụ, ước tính chi phí, đặt hàng, thanh toán, cộng tác triển khai đến phân tích lưu lượng và vận hành quản trị.
+**VanTanTheDEV Studio (VTD Studio)** là hệ thống **Commercial Service Marketplace & Client Delivery Portal** hoàn chỉnh, phục vụ toàn bộ vòng đời dự án phần mềm: từ khám phá dịch vụ, ước tính chi phí, đặt hàng, thanh toán, cộng tác triển khai đến phân tích lưu lượng và vận hành quản trị.
 
 ### Tính năng chính
 
@@ -159,7 +159,7 @@ Ngoài hệ thống phân tích tích hợp sẵn, chỉ cần khai báo biến 
 
 ### Tài khoản quản trị mặc định (Seed lần đầu)
 
-- **Email:** `admin@vantanthedev.com`
+- **Email:** `admin@vtdstudio.vn`
 - **Mật khẩu:** `Admin@2026!`
 
 > **Khuyến nghị bảo mật:** Khi triển khai thực tế, hãy đổi mật khẩu admin ngay sau lần đăng nhập đầu tiên hoặc chạy `npm run admin:create` để thiết lập tài khoản quản trị riêng với mật khẩu tối thiểu 12 ký tự.
@@ -272,6 +272,6 @@ Repo đã được cấu hình sẵn `vercel.json` và `api/index.ts`:
 
 ## Liên hệ & Bản quyền
 
-- **Đơn vị phát triển:** VanTanTheDEV Software Studio
-- **Sáng lập, CEO & Giám đốc Vận hành (COO):** Nguyễn Văn Tấn
-- **Email:** `contact@vantanthedev.com` · **Hỗ trợ:** `support@vantanthedev.com`
+- **Đơn vị phát triển:** VanTanTheDEV Studio (VTD Studio)
+- **Điều hành & Hỗ trợ:** Ban Kỹ thuật & Vận hành VTD Studio
+- **Email:** `contact@vtdstudio.vn` · **Hỗ trợ:** `support@vtdstudio.vn`

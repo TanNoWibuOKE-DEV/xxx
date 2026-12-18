@@ -118,7 +118,7 @@ export function initAnalytics() {
       function va() {
         ((window as any).vaq = (window as any).vaq || []).push(arguments);
       };
-    loadScriptOnce('vttd-vercel-analytics', '/_vercel/insights/script.js', { 'data-sdkn': 'vantanthedev-analytics' });
+    loadScriptOnce('vtd-vercel-analytics', '/_vercel/insights/script.js', { 'data-sdkn': 'vtdstudio-analytics' });
   }
 
   if (umamiId && umamiSrc) {

@@ -150,7 +150,7 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `vantanthedev-analytics-${range}.csv`;
+      a.download = `vtdstudio-analytics-${range}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -186,10 +186,10 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
     <div className="dashboard-content">
       <div className="dashboard-heading">
         <div>
-          <span className="eyebrow">TELEMETRY & TRAFFIC / WEB ANALYTICS</span>
-          <h1>Phân tích truy cập & hành vi người dùng</h1>
+          <span className="eyebrow">Phân tích truy cập</span>
+          <h1>Lưu lượng & hành vi người dùng</h1>
           <p>
-            Theo dõi lượt xem, người dùng duy nhất, nguồn truy cập, thiết bị, hiệu năng tải trang và phễu chuyển đổi theo thời gian thực.
+            Theo dõi lượt xem, người dùng duy nhất, nguồn truy cập, thiết bị, thời gian tải trang và phễu chuyển đổi.
           </p>
         </div>
         <div className="analytics-toolbar">
@@ -211,27 +211,27 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
             ))}
           </div>
           <button type="button" className="button button-small button-quiet" onClick={() => load(range)}>
-            <RefreshCw size={13} /> Làm mới
+            <RefreshCw size={16} strokeWidth={1.5} /> Làm mới
           </button>
           <button type="button" className="button button-small button-bright" onClick={exportCsv}>
-            <Download size={13} /> Xuất CSV
+            <Download size={16} strokeWidth={1.5} /> Xuất CSV
           </button>
         </div>
       </div>
 
       <div className="analytics-integrations-strip">
         <span>
-          <Activity size={13} /> First-Party SQLite Engine: <b className="status-ok">Đang hoạt động</b>
+          <Activity size={16} strokeWidth={1.5} /> First-Party SQLite Engine: <b className="status-ok">Đang hoạt động</b>
         </span>
         <span>
-          <Globe size={13} /> Google Analytics 4: <b>{gaEnabled ? 'Đã kết nối' : 'Chưa cấu hình (VITE_GA_MEASUREMENT_ID)'}</b>
+          <Globe size={16} strokeWidth={1.5} /> Google Analytics 4: <b>{gaEnabled ? 'Đã kết nối' : 'Chưa cấu hình (VITE_GA_MEASUREMENT_ID)'}</b>
         </span>
         <span>
-          <TrendingUp size={13} /> Vercel Web Analytics: <b>{vercelEnabled ? 'Đã bật' : 'Tùy chọn (VITE_ENABLE_VERCEL_ANALYTICS)'}</b>
+          <TrendingUp size={16} strokeWidth={1.5} /> Vercel Web Analytics: <b>{vercelEnabled ? 'Đã bật' : 'Tùy chọn (VITE_ENABLE_VERCEL_ANALYTICS)'}</b>
         </span>
         {umamiEnabled && (
           <span>
-            <BarChart3 size={13} /> Umami Analytics: <b className="status-ok">Đã kết nối</b>
+            <BarChart3 size={16} strokeWidth={1.5} /> Umami Analytics: <b className="status-ok">Đã kết nối</b>
           </span>
         )}
       </div>
@@ -270,7 +270,7 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
             </div>
             <div className="metric-card">
               <span>Đang hoạt động (5 phút)</span>
-              <b style={{ color: '#60d3a2' }}>{ov.activeNow}</b>
+              <b className="analytics-active-num">{ov.activeNow}</b>
               <small>khách đang duyệt website</small>
             </div>
           </div>
@@ -279,10 +279,10 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
             <section className="dash-panel">
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">LƯU LƯỢNG THEO NGÀY ({rangeLabels[range].toUpperCase()})</span>
-                  <h2>Biểu đồ lượt xem & khách truy cập</h2>
+                  <span className="eyebrow">Lưu lượng theo ngày · {rangeLabels[range]}</span>
+                  <h2>Lượt xem & khách truy cập</h2>
                 </div>
-                <BarChart3 size={16} />
+                <BarChart3 size={16} strokeWidth={1.5} />
               </div>
               {data.dailySeries.length ? (
                 <div className="analytics-chart">
@@ -313,10 +313,10 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
             <section className="dash-panel">
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">PHỄU CHUYỂN ĐỔI (CONVERSION FUNNEL)</span>
+                  <span className="eyebrow">Phễu chuyển đổi</span>
                   <h2>Hành trình khách hàng</h2>
                 </div>
-                <MousePointerClick size={16} />
+                <MousePointerClick size={16} strokeWidth={1.5} />
               </div>
               {funnelSteps.map(step => (
                 <div className="bar-row" key={step.label}>
@@ -334,7 +334,7 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
             <section className="dash-panel">
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">TOP PAGES</span>
+                  <span className="eyebrow">Trang xem nhiều</span>
                   <h2>Trang được xem nhiều nhất</h2>
                 </div>
               </div>
@@ -355,8 +355,8 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
             <section className="dash-panel">
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">SERVICE INTEREST</span>
-                  <h2>Dịch vụ được quan tâm nhất</h2>
+                  <span className="eyebrow">Dịch vụ quan tâm</span>
+                  <h2>Dịch vụ được xem nhiều</h2>
                 </div>
               </div>
               {data.topServices.length ? (
@@ -375,23 +375,23 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
           </div>
 
           <div className="analytics-grid-3">
-            <BreakdownList title="Nguồn truy cập (Referrer)" kicker="ACQUISITION" items={data.referrers} />
-            <BreakdownList title="Thiết bị truy cập" kicker="DEVICES" items={data.devices} />
-            <BreakdownList title="Trình duyệt & Hệ điều hành" kicker="BROWSERS" items={data.browsers} />
+            <BreakdownList title="Nguồn truy cập" kicker="Kênh đến" items={data.referrers} />
+            <BreakdownList title="Thiết bị truy cập" kicker="Thiết bị" items={data.devices} />
+            <BreakdownList title="Trình duyệt" kicker="Trình duyệt" items={data.browsers} />
           </div>
 
           <div className="analytics-grid-3">
-            <BreakdownList title="Hệ điều hành (OS)" kicker="PLATFORMS" items={data.operatingSystems} />
-            <BreakdownList title="Ngôn ngữ & Khu vực" kicker="LOCALE" items={data.languages} />
-            <BreakdownList title="Sự kiện tương tác (Events)" kicker="ENGAGEMENT" items={data.topEvents} />
+            <BreakdownList title="Hệ điều hành" kicker="Nền tảng" items={data.operatingSystems} />
+            <BreakdownList title="Ngôn ngữ & Khu vực" kicker="Ngôn ngữ" items={data.languages} />
+            <BreakdownList title="Sự kiện tương tác" kicker="Hành vi" items={data.topEvents} />
           </div>
 
           {data.campaigns.length > 0 && (
             <section className="dash-panel" style={{ marginTop: 16 }}>
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">UTM CAMPAIGNS</span>
-                  <h2>Chiến dịch & Liên kết theo dõi</h2>
+                  <span className="eyebrow">Chiến dịch UTM</span>
+                  <h2>Liên kết theo dõi chiến dịch</h2>
                 </div>
               </div>
               <div className="admin-table-wrap">
@@ -422,13 +422,13 @@ export function AdminAnalytics({ onFlash }: { onFlash?: (msg: string) => void })
           <section className="dash-panel" style={{ marginTop: 16 }}>
             <div className="panel-heading">
               <div>
-                <span className="eyebrow">REAL-TIME STREAM</span>
-                <h2>Hoạt động truy cập gần đây ({data.recentEvents.length})</h2>
+                <span className="eyebrow">Nhật ký gần đây</span>
+                <h2>Hoạt động truy cập ({data.recentEvents.length})</h2>
               </div>
-              <div style={{ display: 'flex', gap: 12, color: '#8c97a4', fontSize: 12 }}>
-                <span><Users size={13} style={{ verticalAlign: -2 }} /> Ẩn danh hóa IP</span>
-                <span><Monitor size={13} style={{ verticalAlign: -2 }} /> Thiết bị & OS</span>
-                <span><Clock3 size={13} style={{ verticalAlign: -2 }} /> Thời gian thực</span>
+              <div className="analytics-stream-meta">
+                <span><Users size={16} strokeWidth={1.5} /> Ẩn danh hóa IP</span>
+                <span><Monitor size={16} strokeWidth={1.5} /> Thiết bị & OS</span>
+                <span><Clock3 size={16} strokeWidth={1.5} /> Thời gian thực</span>
               </div>
             </div>
             <div className="admin-table-wrap">

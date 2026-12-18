@@ -160,26 +160,28 @@ export function seed() {
   purgeFakeData();
 
   transaction(() => {
-    // 1. Seed Founder / CEO (Nguyễn Văn Tấn)
-    const adminEmail = 'admin@vantanthedev.com';
-    const adminCheck = db.prepare('SELECT id FROM users WHERE email=?').get(adminEmail) as any;
+    // 1. Seed VanTanTheDEV Studio / VTD Studio Admin Account
+    const adminEmail = 'admin@vtdstudio.vn';
+    const adminCheck = db.prepare("SELECT id FROM users WHERE id = 'user-admin-vt' OR email IN (?, 'admin@studiovtd.vn', 'admin@vantanthedev.com')").get(adminEmail) as any;
     if (!adminCheck) {
       db.prepare(`
         INSERT INTO users (id, email, name, password_hash, role, phone, company)
         VALUES (?, ?, ?, ?, 'admin', ?, ?)
-      `).run('user-admin-vt', adminEmail, 'Nguyễn Văn Tấn (CEO & COO)', hashPassword('Admin@2026!'), '+84 901 234 567', 'VanTanTheDEV Studio');
+      `).run('user-admin-vt', adminEmail, 'Ban Quản trị VTD Studio', hashPassword('Admin@2026!'), '+84 901 234 567', 'VanTanTheDEV Studio');
     } else {
-      db.prepare(`UPDATE users SET name = 'Nguyễn Văn Tấn (CEO & COO)', company = 'VanTanTheDEV Studio' WHERE id = ?`).run(adminCheck.id);
+      db.prepare(`UPDATE users SET email = ?, name = 'Ban Quản trị VTD Studio', company = 'VanTanTheDEV Studio' WHERE id = ?`).run(adminEmail, adminCheck.id);
     }
 
     // 2. Seed Technical & Customer Support Team Account
-    const supportEmail = 'support@vantanthedev.com';
-    const supportCheck = db.prepare('SELECT id FROM users WHERE email=?').get(supportEmail) as any;
+    const supportEmail = 'support@vtdstudio.vn';
+    const supportCheck = db.prepare("SELECT id FROM users WHERE id = 'user-support-team' OR email IN (?, 'support@studiovtd.vn', 'support@vantanthedev.com')").get(supportEmail) as any;
     if (!supportCheck) {
       db.prepare(`
         INSERT INTO users (id, email, name, password_hash, role, phone, company)
         VALUES (?, ?, ?, ?, 'admin', ?, ?)
-      `).run('user-support-team', supportEmail, 'Đội ngũ Kỹ thuật VanTanTheDEV', hashPassword('Support@2026!'), '+84 901 234 568', 'VanTanTheDEV Engineering Team');
+      `).run('user-support-team', supportEmail, 'Đội ngũ Kỹ thuật VTD Studio', hashPassword('Support@2026!'), '+84 901 234 568', 'VanTanTheDEV Studio');
+    } else {
+      db.prepare(`UPDATE users SET email = ?, name = 'Đội ngũ Kỹ thuật VTD Studio', company = 'VanTanTheDEV Studio' WHERE id = ?`).run(supportEmail, supportCheck.id);
     }
 
     // 3. Seed Services & Packages
@@ -282,7 +284,7 @@ export function seed() {
       insCoupon.run(...c);
     }
 
-    // 6. Seed Site Settings (preserve admin edits once key exists)
+    // 6. Seed Site Settings (preserve admin custom edits while upgrading legacy personal defaults)
     const insSetting = db.prepare(`
       INSERT INTO settings (key, value) VALUES (?, ?)
       ON CONFLICT(key) DO NOTHING
@@ -290,6 +292,10 @@ export function seed() {
     for (const [k, v] of defaultSettings) {
       insSetting.run(k, v);
     }
+    db.prepare("UPDATE settings SET value = 'VTD STUDIO' WHERE key = 'vietqr_name' AND value IN ('NGUYEN VAN TAN', 'STUDIO VTD')").run();
+    db.prepare("UPDATE settings SET value = 'contact@vtdstudio.vn' WHERE key = 'contact_email' AND value IN ('contact@vantanthedev.com', 'contact@studiovtd.vn')").run();
+    db.prepare("UPDATE settings SET value = 'support@vtdstudio.vn' WHERE key = 'support_email' AND value IN ('support@vantanthedev.com', 'support@studiovtd.vn')").run();
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'hero_subtitle' AND (value LIKE '%VanTanTheDEV%' OR value LIKE '%Studio VTD%')").run(defaultSettings[2][1]);
   });
 }
 
