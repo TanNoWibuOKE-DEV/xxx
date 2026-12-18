@@ -6,5 +6,5 @@
     "noUnusedLocals": false, "noUnusedParameters": false, "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src", "shared"]
 }

@@ -231,6 +231,12 @@
   font-size: 12.5px;
 }
 
+.page-main > .breadcrumbs {
+  max-width: var(--max);
+  margin: auto;
+  padding: 24px var(--pad) 0;
+}
+
 .breadcrumbs a:hover {
   color: #d0c7ff;
 }
@@ -634,7 +640,8 @@
   background: linear-gradient(135deg, rgba(160, 140, 255, 0.08), rgba(20, 24, 33, 0.8));
 }
 
-.step-guidance-card .guidance-icon {
+.step-guidance-card .guidance-icon,
+.step-guidance-card .step-guidance-icon {
   height: 32px;
   width: 32px;
   flex: none;
@@ -645,11 +652,12 @@
   color: #bfaaff;
 }
 
-.step-guidance-card b {
+.step-guidance-card b,
+.step-guidance-card h4 {
   display: block;
+  margin: 0 0 3px;
   font-size: 13.5px;
   color: #f1f3f7;
-  margin-bottom: 3px;
 }
 
 .step-guidance-card p {

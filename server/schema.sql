@@ -190,3 +190,31 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS analytics_events (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL DEFAULT 'page_view' CHECK (event_type IN ('page_view','event','web_vitals')),
+  event_name TEXT NOT NULL,
+  path TEXT NOT NULL,
+  page_title TEXT,
+  referrer_host TEXT,
+  utm_source TEXT,
+  utm_medium TEXT,
+  utm_campaign TEXT,
+  device_type TEXT NOT NULL DEFAULT 'desktop',
+  browser TEXT NOT NULL DEFAULT 'Other',
+  os TEXT NOT NULL DEFAULT 'Other',
+  screen_res TEXT,
+  language TEXT,
+  country TEXT,
+  duration_ms INTEGER,
+  meta_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS analytics_created_idx ON analytics_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS analytics_type_path_idx ON analytics_events(event_type, path, created_at DESC);
+CREATE INDEX IF NOT EXISTS analytics_visitor_idx ON analytics_events(visitor_hash, created_at DESC);
+CREATE INDEX IF NOT EXISTS analytics_session_idx ON analytics_events(session_id, created_at DESC);

@@ -37,6 +37,11 @@ const DAY = 86400000;
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
+const isHttpsRequest = (req: Request) =>
+  Boolean(req.secure || req.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase() === 'https');
+const useUpgradeInsecure =
+  process.env.FORCE_HTTPS === 'true' || Boolean(process.env.PUBLIC_BASE_URL?.startsWith('https://'));
+
 app.use(
   helmet({
     contentSecurityPolicy: production
@@ -48,7 +53,9 @@ app.use(
               "'unsafe-inline'",
               "'unsafe-eval'",
               'https://accounts.google.com',
-              'https://apis.google.com'
+              'https://apis.google.com',
+              'https://www.googletagmanager.com',
+              'https://va.vercel-scripts.com'
             ],
             styleSrc: [
               "'self'",
@@ -68,14 +75,18 @@ app.use(
               'https://accounts.google.com',
               'https://apis.google.com',
               'https://oauth2.googleapis.com',
-              'https://img.vietqr.io'
+              'https://img.vietqr.io',
+              'https://www.google-analytics.com',
+              'https://*.google-analytics.com',
+              'https://*.analytics.google.com',
+              'https://vitals.vercel-insights.com'
             ],
             frameSrc: [
               "'self'",
               'https://accounts.google.com'
             ],
             objectSrc: ["'none'"],
-            upgradeInsecureRequests: []
+            upgradeInsecureRequests: useUpgradeInsecure ? [] : null
           }
         }
       : false,
@@ -173,7 +184,7 @@ setInterval(() => {
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
-function issueSession(res: Response, userId: string): string {
+function issueSession(req: Request, res: Response, userId: string): string {
   const token = randomBytes(32).toString('base64url');
   db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
     sha(token),
@@ -182,7 +193,7 @@ function issueSession(res: Response, userId: string): string {
   );
   res.cookie(cookieName, token, {
     httpOnly: true,
-    secure: production,
+    secure: production && isHttpsRequest(req),
     sameSite: 'lax',
     path: '/',
     maxAge: 14 * DAY
@@ -448,7 +459,7 @@ app.post('/api/auth/register', rateLimit(10, 15 * 60_000), (req, res) => {
   db.prepare('INSERT INTO users (id, email, name, password_hash, role, phone, company) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(id, email.trim().toLowerCase(), name, hashPassword(password), 'customer', phone || null, company || null);
 
-  const token = issueSession(res, id);
+  const token = issueSession(req, res, id);
   audit(id, 'register', 'user', id, req.ip);
   const userData = {
     id,
@@ -480,7 +491,7 @@ app.post('/api/auth/login', rateLimit(15, 15 * 60_000), (req, res) => {
   }
   if (user.suspended) return fail(res, 403, 'ACCOUNT_SUSPENDED', 'Tài khoản của bạn hiện đang tạm khóa.');
 
-  const token = issueSession(res, user.id);
+  const token = issueSession(req, res, user.id);
   audit(user.id, 'login', 'user', user.id, req.ip);
   return pass(
     res,
@@ -572,7 +583,7 @@ app.post('/api/auth/google', rateLimit(20, 15 * 60_000), (req, res) => {
       return fail(res, 403, 'ACCOUNT_SUSPENDED', 'Tài khoản của bạn hiện đang tạm khóa.');
     }
 
-    const token = issueSession(res, user.id);
+    const token = issueSession(req, res, user.id);
     return pass(
       res,
       {
@@ -599,7 +610,7 @@ app.post('/api/auth/google', rateLimit(20, 15 * 60_000), (req, res) => {
 app.post('/api/auth/logout', (req, res) => {
   const token = extractToken(req);
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(token));
-  res.clearCookie(cookieName, { httpOnly: true, secure: production, sameSite: 'lax', path: '/' });
+  res.clearCookie(cookieName, { httpOnly: true, secure: production && isHttpsRequest(req), sameSite: 'lax', path: '/' });
   return pass(res, null, 'Đã đăng xuất an toàn.');
 });
 
@@ -1052,7 +1063,10 @@ app.get('/api/admin/summary', auth, admin, (_req, res) => {
     completed: scalar("SELECT COUNT(*) AS n FROM orders WHERE status = 'completed'"),
     averageOrder: scalar('SELECT AVG(amount) AS n FROM orders'),
     pendingReviews: scalar('SELECT COUNT(*) AS n FROM reviews WHERE approved = 0'),
-    newInquiries: scalar("SELECT COUNT(*) AS n FROM inquiries WHERE status = 'new'")
+    newInquiries: scalar("SELECT COUNT(*) AS n FROM inquiries WHERE status = 'new'"),
+    views7d: scalar("SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'page_view' AND created_at >= datetime('now', '-7 days')"),
+    visitors7d: scalar("SELECT COUNT(DISTINCT visitor_hash) AS n FROM analytics_events WHERE created_at >= datetime('now', '-7 days')"),
+    activeNow: scalar("SELECT COUNT(DISTINCT visitor_hash) AS n FROM analytics_events WHERE created_at >= datetime('now', '-5 minutes')")
   };
 
   const statuses = db.prepare('SELECT status, COUNT(*) AS count FROM orders GROUP BY status').all();
@@ -1352,6 +1366,403 @@ app.post('/api/payments/vietqr/webhook', (req, res) => {
   pass(res, { received: true, orderNumber: order.order_number }, 'Đã xử lý thanh toán webhook.');
 });
 
+// ==========================================
+// WEB ANALYTICS & TELEMETRY APIS
+// ==========================================
+
+const ANALYTICS_SALT = process.env.ANALYTICS_SALT || 'vantanthedev-analytics-privacy-salt';
+
+function parseUserAgent(uaRaw: string | undefined) {
+  const ua = uaRaw || '';
+  const isBot = /bot|crawler|spider|slurp|bingpreview|duckduckbot|baiduspider|yandex|headlesschrome|lighthouse|curl|wget|python-requests/i.test(ua);
+
+  let deviceType: 'desktop' | 'mobile' | 'tablet' | 'bot' = 'desktop';
+  if (isBot) deviceType = 'bot';
+  else if (/ipad|tablet|playbook|silk|(android(?!.*mobile))/i.test(ua)) deviceType = 'tablet';
+  else if (/mobi|iphone|ipod|android.*mobile|windows phone|blackberry/i.test(ua)) deviceType = 'mobile';
+
+  let os = 'Other';
+  if (/windows nt/i.test(ua)) os = 'Windows';
+  else if (/iphone|ipad|ipod/i.test(ua)) os = 'iOS';
+  else if (/android/i.test(ua)) os = 'Android';
+  else if (/mac os x|macintosh/i.test(ua)) os = 'macOS';
+  else if (/linux|x11/i.test(ua)) os = 'Linux';
+
+  let browser = 'Other';
+  if (/edg\//i.test(ua)) browser = 'Edge';
+  else if (/opr\/|opera/i.test(ua)) browser = 'Opera';
+  else if (/chrome|crios/i.test(ua)) browser = 'Chrome';
+  else if (/firefox|fxios/i.test(ua)) browser = 'Firefox';
+  else if (/safari/i.test(ua)) browser = 'Safari';
+
+  return { isBot, deviceType, os, browser };
+}
+
+function sanitizeAnalyticsPath(raw: string): string {
+  try {
+    const u = new URL(raw, 'https://vantanthedev.local');
+    for (const k of ['token', 'reset', 'password', 'code', 'credential', 'secret']) {
+      u.searchParams.delete(k);
+    }
+    const qs = u.searchParams.toString();
+    return `${u.pathname}${qs ? `?${qs}` : ''}`.slice(0, 300);
+  } catch {
+    return raw.slice(0, 300) || '/';
+  }
+}
+
+function extractReferrerHost(referrer: string | undefined, reqHost: string | undefined): string | null {
+  if (!referrer) return null;
+  try {
+    const u = new URL(referrer);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const current = (reqHost || '').split(':')[0].toLowerCase().replace(/^www\./, '');
+    if (!host || host === current) return null;
+    return host.slice(0, 120);
+  } catch {
+    return null;
+  }
+}
+
+function tryGetUserId(req: Request): string | null {
+  try {
+    const token = extractToken(req);
+    if (!token) return null;
+    const row = db
+      .prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?')
+      .get(sha(token), new Date().toISOString()) as any;
+    return row?.user_id || null;
+  } catch {
+    return null;
+  }
+}
+
+app.post('/api/analytics/collect', rateLimit(120, 60_000), (req, res) => {
+  const parsed = z
+    .object({
+      sessionId: z.string().trim().min(4).max(100),
+      eventType: z.enum(['page_view', 'event', 'web_vitals']).default('page_view'),
+      eventName: z.string().trim().min(1).max(80),
+      path: z.string().trim().min(1).max(500),
+      pageTitle: z.string().trim().max(200).optional(),
+      referrer: z.string().trim().max(500).optional(),
+      utmSource: z.string().trim().max(100).optional(),
+      utmMedium: z.string().trim().max(100).optional(),
+      utmCampaign: z.string().trim().max(100).optional(),
+      screen: z.string().trim().max(32).optional(),
+      language: z.string().trim().max(32).optional(),
+      durationMs: z.number().int().min(0).max(600_000).optional(),
+      meta: z.record(z.string().max(40), z.union([z.string().max(160), z.number(), z.boolean()])).optional()
+    })
+    .safeParse(req.body);
+
+  if (!parsed.success) {
+    return fail(res, 400, 'VALIDATION_ERROR', 'Dữ liệu phân tích không hợp lệ.');
+  }
+
+  const ua = req.get('user-agent') || '';
+  const { isBot, deviceType, os, browser } = parseUserAgent(ua);
+  if (isBot) {
+    return pass(res, { recorded: false, ignored: 'bot' });
+  }
+
+  const d = parsed.data;
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const ip = req.ip || 'unknown';
+  const visitorHash = sha(`${ANALYTICS_SALT}:${dayKey}:${ip}:${ua}`).slice(0, 24);
+  const userId = tryGetUserId(req);
+  const cleanPath = sanitizeAnalyticsPath(d.path);
+  const refHost = extractReferrerHost(d.referrer, req.get('host'));
+  const countryHeader =
+    req.get('cf-ipcountry') || req.get('x-vercel-ip-country') || req.get('x-country-code') || '';
+  const country = countryHeader ? countryHeader.trim().slice(0, 8).toUpperCase() : null;
+  const lang = d.language ? d.language.split(',')[0].trim().toLowerCase().slice(0, 16) : null;
+  const metaJson = JSON.stringify(d.meta || {}).slice(0, 2000);
+
+  db.prepare(`
+    INSERT INTO analytics_events (
+      id, session_id, visitor_hash, user_id, event_type, event_name, path, page_title,
+      referrer_host, utm_source, utm_medium, utm_campaign, device_type, browser, os,
+      screen_res, language, country, duration_ms, meta_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    randomUUID(),
+    d.sessionId,
+    visitorHash,
+    userId,
+    d.eventType,
+    d.eventName,
+    cleanPath,
+    d.pageTitle || null,
+    refHost,
+    d.utmSource || null,
+    d.utmMedium || null,
+    d.utmCampaign || null,
+    deviceType,
+    browser,
+    os,
+    d.screen || null,
+    lang,
+    country,
+    d.durationMs ?? null,
+    metaJson
+  );
+
+  return res.status(201).json({ success: true, data: { recorded: true }, message: '' });
+});
+
+function getRangeThreshold(range: string): string | null {
+  if (range === '24h') return "datetime('now', '-1 day')";
+  if (range === '7d') return "datetime('now', '-7 days')";
+  if (range === '30d') return "datetime('now', '-30 days')";
+  return null;
+}
+
+app.get('/api/admin/analytics', auth, admin, (req, res) => {
+  const range = String(req.query.range || '7d');
+  const thresholdExpr = getRangeThreshold(range);
+  const whereClause = thresholdExpr ? `WHERE created_at >= ${thresholdExpr}` : '';
+  const andClause = thresholdExpr ? `AND created_at >= ${thresholdExpr}` : '';
+
+  const scalar = (sql: string) => Number((db.prepare(sql).get() as any)?.n || 0);
+
+  const totalPageViews = scalar(`SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'page_view' ${andClause}`);
+  const uniqueVisitors = scalar(`SELECT COUNT(DISTINCT visitor_hash) AS n FROM analytics_events ${whereClause}`);
+  const totalSessions = scalar(`SELECT COUNT(DISTINCT session_id) AS n FROM analytics_events ${whereClause}`);
+  const activeNow = scalar("SELECT COUNT(DISTINCT visitor_hash) AS n FROM analytics_events WHERE created_at >= datetime('now', '-5 minutes')");
+  const avgLoadTimeMs = Math.round(
+    scalar(`SELECT AVG(duration_ms) AS n FROM analytics_events WHERE event_type = 'web_vitals' AND duration_ms IS NOT NULL ${andClause}`)
+  );
+
+  const singlePageSessions = scalar(`
+    SELECT COUNT(*) AS n FROM (
+      SELECT session_id
+      FROM analytics_events
+      WHERE event_type = 'page_view' ${andClause}
+      GROUP BY session_id
+      HAVING COUNT(*) = 1
+    )
+  `);
+  const pageViewSessions = scalar(`SELECT COUNT(DISTINCT session_id) AS n FROM analytics_events WHERE event_type = 'page_view' ${andClause}`);
+  const bounceRate = pageViewSessions > 0 ? Math.round((singlePageSessions / pageViewSessions) * 100) : 0;
+  const avgPagesPerSession = pageViewSessions > 0 ? Number((totalPageViews / pageViewSessions).toFixed(2)) : 0;
+
+  const conversionEvents = scalar(`
+    SELECT COUNT(*) AS n FROM analytics_events
+    WHERE event_type = 'event' AND event_name IN ('order_created', 'contact_submit') ${andClause}
+  `);
+  const conversionRate =
+    totalSessions > 0 ? Number(((conversionEvents / totalSessions) * 100).toFixed(2)) : 0;
+
+  const dailySeries = db
+    .prepare(`
+      SELECT substr(created_at, 1, 10) AS day,
+        SUM(CASE WHEN event_type = 'page_view' THEN 1 ELSE 0 END) AS views,
+        COUNT(DISTINCT visitor_hash) AS visitors,
+        SUM(CASE WHEN event_type = 'event' THEN 1 ELSE 0 END) AS events
+      FROM analytics_events
+      ${whereClause}
+      GROUP BY substr(created_at, 1, 10)
+      ORDER BY day ASC
+      LIMIT 31
+    `)
+    .all();
+
+  const topPages = db
+    .prepare(`
+      SELECT path,
+        COUNT(*) AS views,
+        COUNT(DISTINCT visitor_hash) AS visitors
+      FROM analytics_events
+      WHERE event_type = 'page_view' ${andClause}
+      GROUP BY path
+      ORDER BY views DESC
+      LIMIT 12
+    `)
+    .all();
+
+  const topServices = db
+    .prepare(`
+      SELECT path,
+        COUNT(*) AS views,
+        COUNT(DISTINCT visitor_hash) AS visitors
+      FROM analytics_events
+      WHERE event_type = 'page_view' AND (path LIKE '/services/%' OR path LIKE '/book/%') ${andClause}
+      GROUP BY path
+      ORDER BY views DESC
+      LIMIT 10
+    `)
+    .all();
+
+  const referrers = db
+    .prepare(`
+      SELECT COALESCE(NULLIF(referrer_host, ''), 'Direct / Trực tiếp') AS name,
+        COUNT(*) AS count
+      FROM analytics_events
+      WHERE event_type = 'page_view' ${andClause}
+      GROUP BY name
+      ORDER BY count DESC
+      LIMIT 10
+    `)
+    .all();
+
+  const campaigns = db
+    .prepare(`
+      SELECT COALESCE(utm_source, '(none)') AS source,
+        COALESCE(utm_medium, '(none)') AS medium,
+        COALESCE(utm_campaign, '(none)') AS campaign,
+        COUNT(*) AS count
+      FROM analytics_events
+      WHERE (utm_source IS NOT NULL OR utm_medium IS NOT NULL OR utm_campaign IS NOT NULL) ${andClause}
+      GROUP BY utm_source, utm_medium, utm_campaign
+      ORDER BY count DESC
+      LIMIT 10
+    `)
+    .all();
+
+  const devices = db
+    .prepare(`SELECT device_type AS name, COUNT(*) AS count FROM analytics_events WHERE event_type = 'page_view' ${andClause} GROUP BY device_type ORDER BY count DESC`)
+    .all();
+  const browsers = db
+    .prepare(`SELECT browser AS name, COUNT(*) AS count FROM analytics_events WHERE event_type = 'page_view' ${andClause} GROUP BY browser ORDER BY count DESC`)
+    .all();
+  const operatingSystems = db
+    .prepare(`SELECT os AS name, COUNT(*) AS count FROM analytics_events WHERE event_type = 'page_view' ${andClause} GROUP BY os ORDER BY count DESC`)
+    .all();
+  const languages = db
+    .prepare(`SELECT COALESCE(NULLIF(language, ''), 'unknown') AS name, COUNT(*) AS count FROM analytics_events WHERE event_type = 'page_view' ${andClause} GROUP BY name ORDER BY count DESC LIMIT 8`)
+    .all();
+  const countries = db
+    .prepare(`SELECT COALESCE(NULLIF(country, ''), 'Local / Unknown') AS name, COUNT(*) AS count FROM analytics_events WHERE event_type = 'page_view' ${andClause} GROUP BY name ORDER BY count DESC LIMIT 8`)
+    .all();
+
+  const topEvents = db
+    .prepare(`
+      SELECT event_name AS name, COUNT(*) AS count
+      FROM analytics_events
+      WHERE event_type = 'event' ${andClause}
+      GROUP BY event_name
+      ORDER BY count DESC
+      LIMIT 12
+    `)
+    .all();
+
+  const funnel = {
+    pageViews: totalPageViews,
+    serviceViews: scalar(`SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'page_view' AND path LIKE '/services/%' ${andClause}`),
+    estimatorUsed: scalar(`SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'page_view' AND path LIKE '/custom-project%' ${andClause}`),
+    bookingStarted: scalar(`SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'page_view' AND path LIKE '/book/%' ${andClause}`),
+    ordersCreated: scalar(`SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'event' AND event_name = 'order_created' ${andClause}`),
+    contactSubmits: scalar(`SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'event' AND event_name = 'contact_submit' ${andClause}`)
+  };
+
+  const recentEvents = db
+    .prepare(`
+      SELECT id, event_type, event_name, path, page_title, referrer_host, utm_source,
+        device_type, browser, os, screen_res, language, country, duration_ms, created_at
+      FROM analytics_events
+      ${whereClause}
+      ORDER BY created_at DESC
+      LIMIT 30
+    `)
+    .all();
+
+  pass(res, {
+    range,
+    overview: {
+      totalPageViews,
+      uniqueVisitors,
+      totalSessions,
+      avgPagesPerSession,
+      bounceRate,
+      avgLoadTimeMs,
+      activeNow,
+      conversionEvents,
+      conversionRate
+    },
+    dailySeries,
+    topPages,
+    topServices,
+    referrers,
+    campaigns,
+    devices,
+    browsers,
+    operatingSystems,
+    languages,
+    countries,
+    topEvents,
+    funnel,
+    recentEvents
+  });
+});
+
+app.get('/api/admin/analytics/export', auth, admin, (req, res) => {
+  const range = String(req.query.range || '30d');
+  const thresholdExpr = getRangeThreshold(range);
+  const whereClause = thresholdExpr ? `WHERE created_at >= ${thresholdExpr}` : '';
+
+  const rows = db
+    .prepare(`
+      SELECT created_at, event_type, event_name, path, referrer_host, utm_source, utm_medium,
+        utm_campaign, device_type, browser, os, screen_res, language, country, duration_ms
+      FROM analytics_events
+      ${whereClause}
+      ORDER BY created_at DESC
+      LIMIT 5000
+    `)
+    .all() as any[];
+
+  const csvCell = (val: any) => {
+    const str = val == null ? '' : String(val);
+    const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
+  const header = [
+    'created_at',
+    'event_type',
+    'event_name',
+    'path',
+    'referrer_host',
+    'utm_source',
+    'utm_medium',
+    'utm_campaign',
+    'device_type',
+    'browser',
+    'os',
+    'screen_res',
+    'language',
+    'country',
+    'duration_ms'
+  ].join(',');
+
+  const lines = rows.map(r =>
+    [
+      r.created_at,
+      r.event_type,
+      r.event_name,
+      r.path,
+      r.referrer_host,
+      r.utm_source,
+      r.utm_medium,
+      r.utm_campaign,
+      r.device_type,
+      r.browser,
+      r.os,
+      r.screen_res,
+      r.language,
+      r.country,
+      r.duration_ms
+    ]
+      .map(csvCell)
+      .join(',')
+  );
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="vantanthedev-analytics-${range}.csv"`);
+  res.send('\uFEFF' + [header, ...lines].join('\n'));
+});
+
 app.use('/api', (_req, res) => fail(res, 404, 'API_NOT_FOUND', 'Đường dẫn API không tồn tại.'));
 
 const distCandidates = [
@@ -1377,4 +1788,8 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   return fail(res, 500, 'INTERNAL_ERROR', 'Đã có lỗi khi xử lý yêu cầu. Vui lòng thử lại.');
 });
 
-app.listen(port, '0.0.0.0', () => console.log(`VanTanTheDEV API listening on http://0.0.0.0:${port}`));
+if (!process.env.VERCEL) {
+  app.listen(port, '0.0.0.0', () => console.log(`VanTanTheDEV API listening on http://0.0.0.0:${port}`));
+}
+
+export default app;

@@ -1,13 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, Bell, Check, ChevronDown, Clock3, Code2,
+  ArrowDown, ArrowRight, ArrowUpRight, BarChart3, Bell, Check, ChevronDown, Clock3, Code2,
   CreditCard, FileText, Heart, LayoutDashboard, LockKeyhole, Menu, MessageCircle,
   Search, Send, ShieldCheck, Sparkles, Star, X, Copy, Download, ExternalLink,
   Printer, QrCode, Tag, Upload, UserCheck, UserX, CheckCircle2, AlertCircle,
   Building, Phone, Mail, HelpCircle, Layers, Compass, Users
 } from 'lucide-react';
-import { api, date, dateTime, money, statusLabel, paymentMethodLabel, generateVietQrUrl, setAuthToken, getAuthToken } from './api';
+import { api, ApiError, date, dateTime, isApiUnavailableError, money, statusLabel, paymentMethodLabel, generateVietQrUrl, setAuthToken, getAuthToken } from './api';
+import { defaultSettingsMap, fallbackServices, getFallbackServiceBySlug } from '../shared/catalog';
+import { initAnalytics, trackEvent, trackPageView } from './analytics';
+import { AdminAnalytics } from './components/AdminAnalytics';
 
 // ==========================================
 // TYPES & CONTEXT
@@ -132,10 +135,24 @@ const categoryName: Record<string, string> = {
 // MAIN APP COMPONENT
 // ==========================================
 
+function AnalyticsTracker() {
+  const location = useLocation();
+
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+
+  useEffect(() => {
+    trackPageView(`${location.pathname}${location.search}`, document.title);
+  }, [location.pathname, location.search]);
+
+  return null;
+}
+
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
-  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [settings, setSettings] = useState<Record<string, string>>(defaultSettingsMap);
   const [notice, setNotice] = useState('');
   const [vietQrData, setVietQrData] = useState<{ orderNumber: string; amount: number } | null>(null);
   const [invoiceData, setInvoiceData] = useState<Order | null>(null);
@@ -147,7 +164,11 @@ function App() {
       .finally(() => setReady(true));
 
     api<Record<string, string>>('/api/settings')
-      .then(setSettings)
+      .then(live => {
+        if (live && Object.keys(live).length > 0) {
+          setSettings(prev => ({ ...prev, ...live }));
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -157,6 +178,7 @@ function App() {
   };
 
   const openVietQr = (orderNumber: string, amount: number) => {
+    trackEvent('vietqr_open', { orderNumber, amount });
     setVietQrData({ orderNumber, amount });
   };
 
@@ -189,6 +211,7 @@ function App() {
       }}
     >
       <div className="app-shell">
+        <AnalyticsTracker />
         <AnnouncementBar text={settings.announcement} />
         <Header ready={ready} />
         <Routes>
@@ -399,11 +422,15 @@ function Footer() {
 // ==========================================
 
 function Home() {
-  const [services, setServices] = useState<Service[]>([]);
+  const [services, setServices] = useState<Service[]>(fallbackServices);
   const [reviews, setReviews] = useState<any[]>([]);
 
   useEffect(() => {
-    api<Service[]>('/api/services').then(setServices).catch(() => {});
+    api<Service[]>('/api/services')
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) setServices(data);
+      })
+      .catch(() => {});
     api<any[]>('/api/reviews').then(setReviews).catch(() => {});
   }, []);
 
@@ -864,15 +891,17 @@ function ServiceCard({ service, index }: { service: Service; index: number }) {
 // ==========================================
 
 function Services() {
-  const [services, setServices] = useState<Service[]>([]);
+  const [services, setServices] = useState<Service[]>(fallbackServices);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Tất cả');
   const [sort, setSort] = useState('recommended');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     api<Service[]>('/api/services')
-      .then(setServices)
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) setServices(data);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
@@ -989,13 +1018,27 @@ function Services() {
 
 function ServiceDetail() {
   const { slug = '' } = useParams();
-  const [service, setService] = useState<Service | null>(null);
+  const [service, setService] = useState<Service | null>(() => getFallbackServiceBySlug(slug));
   const [err, setErr] = useState('');
 
   useEffect(() => {
+    const fallback = getFallbackServiceBySlug(slug);
+    setErr('');
+    if (fallback) setService(fallback);
+
     api<Service>(`/api/services/${slug}`)
-      .then(setService)
-      .catch(e => setErr(e.message));
+      .then(live => {
+        setService(live);
+        trackEvent('view_service', { slug: live.slug, title: live.title });
+      })
+      .catch(e => {
+        if (!fallback || (e instanceof ApiError && e.status === 404 && e.code === 'NOT_FOUND')) {
+          setService(null);
+          setErr(e.message);
+        } else if (fallback) {
+          trackEvent('view_service', { slug: fallback.slug, title: fallback.title, source: 'fallback' });
+        }
+      });
   }, [slug]);
 
   if (err) {
@@ -1338,6 +1381,7 @@ function GoogleLoginButton({
               });
               if (res.token) setAuthToken(res.token);
               setUser(res.user);
+              trackEvent('auth_success', { method: 'google', mode });
               flash(`Chào mừng ${res.user.name}! Đã kết nối với Google.`);
               onSuccess?.(res.user);
             } catch (err: any) {
@@ -1399,6 +1443,7 @@ function GoogleLoginButton({
         });
         if (res.token) setAuthToken(res.token);
         setUser(res.user);
+        trackEvent('auth_success', { method: 'google_demo', mode });
         flash(`Chào mừng ${res.user.name}! Đã kết nối tài khoản Google.`);
         onSuccess?.(res.user);
       }
@@ -1479,6 +1524,7 @@ function BookingAuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
       const userData: User = res.user || res;
       if (res.token) setAuthToken(res.token);
       setUser(userData);
+      trackEvent('auth_success', { method: 'email', mode: tab, source: 'booking_gate' });
       flash(tab === 'register' ? 'Đã tạo tài khoản thành công! Bạn có thể tiếp tục chọn gói dự án.' : 'Đăng nhập thành công!');
       onAuthenticated();
     } catch (err: any) {
@@ -1622,13 +1668,22 @@ function Booking() {
   const nav = useNavigate();
   const location = useLocation();
 
-  const [service, setService] = useState<Service | null>(null);
+  const [service, setService] = useState<Service | null>(() => getFallbackServiceBySlug(slug));
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   // Form states
-  const [selectedPackageId, setSelectedPackageId] = useState('');
+  const [selectedPackageId, setSelectedPackageId] = useState(() => {
+    const fallback = getFallbackServiceBySlug(slug);
+    const preferred = new URLSearchParams(location.search).get('package');
+    return (
+      fallback?.packages?.find(p => p.id === preferred)?.id ||
+      fallback?.packages?.find(p => p.popular)?.id ||
+      fallback?.packages?.[0]?.id ||
+      ''
+    );
+  });
   const [addonIds, setAddonIds] = useState<string[]>([]);
   const [couponCode, setCouponCode] = useState('');
   const [discountAmount, setDiscountAmount] = useState(0);
@@ -1647,6 +1702,9 @@ function Booking() {
   });
 
   useEffect(() => {
+    const fallback = getFallbackServiceBySlug(slug);
+    if (fallback) setService(fallback);
+
     api<Service>(`/api/services/${slug}`)
       .then(s => {
         setService(s);
@@ -1658,7 +1716,11 @@ function Booking() {
           '';
         setSelectedPackageId(found);
       })
-      .catch(e => setError(e.message));
+      .catch(e => {
+        if (!fallback || (e instanceof ApiError && e.status === 404 && e.code === 'NOT_FOUND') || !isApiUnavailableError(e)) {
+          if (!fallback) setError(e.message);
+        }
+      });
   }, [slug, location.search]);
 
   if (!service) {
@@ -1724,7 +1786,9 @@ function Booking() {
       }
     }
     if (step < 5) {
-      setStep(step + 1);
+      const nextStep = step + 1;
+      trackEvent('booking_step', { slug, step: nextStep });
+      setStep(nextStep);
       window.scrollTo(0, 0);
     }
   };
@@ -1749,6 +1813,12 @@ function Booking() {
         })
       });
 
+      trackEvent('order_created', {
+        slug,
+        orderNumber: order.orderNumber,
+        amount: order.amount,
+        paymentMethod
+      });
       flash(`Đã tạo đơn hàng ${order.orderNumber} thành công!`);
 
       // If VietQR is chosen, prompt quick VietQR modal
@@ -2242,6 +2312,17 @@ function Estimator() {
     features.reduce((n, f) => n + (featureCosts[f] || 0), 0) +
     (maintenance ? 2800000 : 0);
 
+  const targetSlug =
+    type === 'Mobile app'
+      ? 'ung-dung-di-dong'
+      : type === 'SaaS / Nền tảng số'
+      ? 'san-pham-saas'
+      : type === 'API / Backend'
+      ? 'api-backend'
+      : type === 'UI/UX Design System'
+      ? 'ui-ux-design-system'
+      : 'website-doanh-nghiep';
+
   return (
     <main className="page-main">
       <div className="page-hero compact">
@@ -2393,7 +2474,8 @@ function Estimator() {
 
           <div style={{ display: 'grid', gap: 10 }}>
             <Link
-              to={user ? `/book/phat-trien-web-app` : `/register?from=${encodeURIComponent('/custom-project')}`}
+              to={user ? `/book/${targetSlug}` : `/register?from=${encodeURIComponent(`/book/${targetSlug}`)}`}
+              onClick={() => trackEvent('estimator_cta', { type, pages, total, targetSlug })}
               className="button button-bright button-full"
             >
               {user ? 'Khởi tạo dự án theo ước tính này' : 'Đăng ký tài khoản để bắt đầu dự án'} <ArrowRight size={15} />
@@ -2402,7 +2484,8 @@ function Estimator() {
               to={`/contact?type=${encodeURIComponent(type)}&pages=${pages}&budget=${encodeURIComponent(
                 `${money(total)} - ${money(Math.round(total * 1.35))}`
               )}`}
-              className="button button-ghost button-full"
+              onClick={() => trackEvent('estimator_consult', { type, pages, total })}
+              className="button button-quiet button-full"
             >
               Yêu cầu tư vấn & báo giá chi tiết <ArrowUpRight size={15} />
             </Link>
@@ -2426,7 +2509,10 @@ function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
   const { setUser, flash } = useApp();
   const nav = useNavigate();
   const location = useLocation();
-  const from = (location.state as any)?.from || '/dashboard';
+  const from =
+    (location.state as any)?.from ||
+    new URLSearchParams(location.search).get('from') ||
+    '/dashboard';
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -2487,6 +2573,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
       const userData: User = res.user || res;
       if (res.token) setAuthToken(res.token);
       setUser(userData);
+      trackEvent('auth_success', { method: 'email', mode: register ? 'register' : 'login' });
       flash(register ? 'Chào mừng bạn! Tài khoản đã được kích hoạt.' : 'Đăng nhập thành công.');
       nav(userData.role === 'admin' ? '/admin' : from, { replace: true });
     } catch (e: any) {
@@ -4140,6 +4227,7 @@ function ProfilePage() {
 // ==========================================
 
 function Admin() {
+  const { flash } = useApp();
   return (
     <RequireUser adminOnly>
       <div className="workspace admin-workspace">
@@ -4147,6 +4235,7 @@ function Admin() {
         <div className="workspace-main">
           <Routes>
             <Route index element={<AdminHome />} />
+            <Route path="analytics" element={<AdminAnalytics onFlash={flash} />} />
             <Route path="orders" element={<AdminOrders />} />
             <Route path="services" element={<AdminServices />} />
             <Route path="customers" element={<AdminCustomers />} />
@@ -4169,6 +4258,7 @@ function AdminNav() {
 
   const links = [
     ['', 'Overview', LayoutDashboard],
+    ['analytics', 'Analytics', BarChart3],
     ['orders', 'Orders', Layers],
     ['services', 'Services', Code2],
     ['customers', 'Customers', UserCheck],
@@ -4264,9 +4354,14 @@ function AdminHome() {
           <h1>Bảng điều khiển kinh doanh</h1>
           <p>Dữ liệu hợp nhất từ các đơn hàng, khách hàng và luồng thanh toán thực tế.</p>
         </div>
-        <Link to="/admin/orders" className="button button-bright">
-          Quản lý đơn hàng <ArrowUpRight size={15} />
-        </Link>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Link to="/admin/analytics" className="button button-quiet">
+            <BarChart3 size={15} /> Xem Analytics
+          </Link>
+          <Link to="/admin/orders" className="button button-bright">
+            Quản lý đơn hàng <ArrowUpRight size={15} />
+          </Link>
+        </div>
       </div>
 
       <div className="dash-metrics admin-metrics" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
@@ -4279,16 +4374,16 @@ function AdminHome() {
         <Metric label="Khách hàng" value={m.customers} note="tài khoản đã đăng ký" />
         <Metric label="Dự án đang mở" value={m.activeProjects} note="đang trong tiến độ" />
         <Metric
+          label="Lượt xem (7 ngày)"
+          value={(m.views7d ?? 0).toLocaleString('vi-VN')}
+          note={`${m.visitors7d ?? 0} khách · ${m.activeNow ?? 0} đang online`}
+        />
+        <Metric
           label="Chờ thanh toán"
           value={m.pendingPayments}
           note="cần đối soát hoặc nhắc lịch"
         />
         <Metric label="Đã hoàn tất" value={m.completed} note="dự án nghiệm thu bàn giao" />
-        <Metric
-          label="Giá trị trung bình đơn"
-          value={money(m.averageOrder)}
-          note="AOV trên toàn hệ thống"
-        />
         <Metric
           label="Yêu cầu liên hệ mới"
           value={m.newInquiries}
@@ -5834,6 +5929,7 @@ function Contact() {
         method: 'POST',
         body: JSON.stringify(form)
       });
+      trackEvent('contact_submit', { projectType: form.projectType });
       setSent(true);
       flash('Đã gửi yêu cầu thành công!');
     } catch (e: any) {
@@ -6168,15 +6264,18 @@ function Empty({
 function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [services, setServices] = useState<Service[]>([]);
+  const [services, setServices] = useState<Service[]>(fallbackServices);
   const nav = useNavigate();
 
   useEffect(() => {
     function show() {
       setOpen(true);
       setQuery('');
+      trackEvent('command_palette_open');
       api<Service[]>('/api/services')
-        .then(setServices)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setServices(data);
+        })
         .catch(() => {});
     }
     function key(e: KeyboardEvent) {

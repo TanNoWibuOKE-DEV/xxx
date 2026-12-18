@@ -4,5 +4,5 @@
     "esModuleInterop": true, "skipLibCheck": true, "outDir": "dist-server", "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["server/**/*.ts"]
+  "include": ["server/**/*.ts", "shared/**/*.ts"]
 }

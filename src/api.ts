@@ -9,6 +9,18 @@ export class ApiError extends Error {
 }
 
 const TOKEN_KEY = 'vttd_token';
+const RAW_API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '';
+export const API_BASE_URL = String(RAW_API_BASE).trim().replace(/\/+$/, '');
+
+export function resolveApiUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  return API_BASE_URL ? `${API_BASE_URL}${url.startsWith('/') ? url : `/${url}`}` : url;
+}
+
+export function isApiUnavailableError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true;
+  return err.code === 'API_UNAVAILABLE' || err.status === 404 || err.status >= 502;
+}
 
 export function getAuthToken(): string | null {
   try {
@@ -38,15 +50,35 @@ export async function api<T = any>(url: string, options: RequestInit = {}): Prom
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(url, {
-    ...options,
-    credentials: 'include',
-    headers
-  });
+  let response: Response;
+  try {
+    response = await fetch(resolveApiUrl(url), {
+      ...options,
+      credentials: 'include',
+      headers
+    });
+  } catch {
+    throw new ApiError(
+      'Không thể kết nối tới máy chủ API. Vui lòng kiểm tra kết nối mạng hoặc cấu hình backend.',
+      0,
+      'API_UNAVAILABLE'
+    );
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    throw new ApiError(
+      'Máy chủ chưa trả về dữ liệu API hợp lệ (kiểm tra cấu hình backend hoặc VITE_API_BASE_URL).',
+      response.status || 503,
+      'API_UNAVAILABLE'
+    );
+  }
+
   const body = await response.json().catch(() => ({
     success: false,
-    error: { message: 'Không thể đọc phản hồi từ máy chủ.' }
+    error: { code: 'API_UNAVAILABLE', message: 'Không thể đọc phản hồi từ máy chủ.' }
   }));
+
   if (!response.ok || body.success === false) {
     if (response.status === 401 && (body.error?.code === 'SESSION_INVALID' || body.error?.code === 'AUTH_REQUIRED')) {
       setAuthToken(null);

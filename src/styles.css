@@ -23,6 +23,7 @@
   --display: "Plus Jakarta Sans", "Be Vietnam Pro", sans-serif;
   --max: 1240px;
   --pad: clamp(22px, 5vw, 72px);
+  --radius-md: 10px;
 }
 
 * {
@@ -284,7 +285,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-.button-small {
+.button-small, .button-sm {
   min-height: 38px;
   padding: 0 14px;
   font-size: 12px;
